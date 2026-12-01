@@ -157,7 +157,10 @@ export class BattleScene extends Phaser.Scene {
   spawnCurrentEnemy() {
     this.enemy = this.waveEnemies[this.enemyIndex];
     this.enemyAtkTimer = 0;
+    this.tweens.killTweensOf(this.enemySprite);
     this.enemySprite
+      .setAlpha(1)
+      .setAngle(0)
       .setScale(this.enemy.scale)
       .setTint(this.enemy.tint)
       .play(`${this.enemy.spriteKey}_idle`);
@@ -179,7 +182,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   update(_time, delta) {
-    if (this.paused || this.gameOver || !this.enemy) return;
+    if (this.paused || this.gameOver || !this.enemy || this.enemy.hp <= 0) return;
 
     if (this.shieldTimer > 0) {
       this.shieldTimer = Math.max(0, this.shieldTimer - delta);
@@ -225,6 +228,7 @@ export class BattleScene extends Phaser.Scene {
     if (isCrit) dmg *= 2;
 
     this.damageEnemy(dmg, isCrit || isSurge ? '#ffbe0b' : '#ffffff', isCrit ? `${dmg}!` : `${dmg}`);
+    this.spawnSlashEffect(isSurge || isCrit);
 
     if (this.hero.lifesteal > 0) {
       this.healHero(this.hero.lifesteal, false);
@@ -232,9 +236,10 @@ export class BattleScene extends Phaser.Scene {
 
     this.tweens.add({
       targets: this.heroSprite,
-      x: 192,
-      duration: 70,
+      x: 215,
+      duration: 85,
       yoyo: true,
+      ease: 'Power2',
     });
     playSfx(this, isSurge ? 'sfx_surge' : 'sfx_hit', isSurge ? 0.5 : 0.3);
   }
@@ -358,16 +363,103 @@ export class BattleScene extends Phaser.Scene {
     }
 
     this.addXp(this.enemy.xp);
+    this.refreshUI();
 
-    if (this.enemyIndex + 1 < this.waveEnemies.length) {
-      this.enemyIndex += 1;
-      this.spawnCurrentEnemy();
-    } else {
-      this.paused = true;
-      this.refreshUI();
-      this.spawnFloatingText(320, 110, `WAVE ${this.wave} CLEARED!`, '#ffbe0b');
-      this.time.delayedCall(750, () => this.openBloodPactModal());
+    this.playEnemyDeathEffect(() => {
+      if (this.gameOver) return;
+      if (this.enemyIndex + 1 < this.waveEnemies.length) {
+        this.enemyIndex += 1;
+        this.spawnCurrentEnemy();
+      } else {
+        this.paused = true;
+        this.spawnFloatingText(320, 110, `WAVE ${this.wave} CLEARED!`, '#ffbe0b');
+        this.time.delayedCall(650, () => this.openBloodPactModal());
+      }
+    });
+  }
+
+  spawnSlashEffect(isHeavy = false) {
+    const hiltX = this.enemySprite.x - 6;
+    const hiltY = this.enemySprite.y + 20;
+    const arcColor = isHeavy ? 0xff4d6d : 0xffffff;
+    const radius = isHeavy ? 46 : 36;
+
+    // Curved slash arc centered on the sword hilt, tracing the blade tip (-135° to -15°)
+    const arc = this.add.graphics({ x: hiltX, y: hiltY }).setDepth(25);
+    arc.lineStyle(isHeavy ? 6 : 4, arcColor, 0.9);
+    arc.beginPath();
+    arc.arc(0, 0, radius, Phaser.Math.DegToRad(-135), Phaser.Math.DegToRad(-15), false);
+    arc.strokePath();
+
+    this.tweens.add({
+      targets: arc,
+      alpha: 0,
+      scaleX: 1.15,
+      scaleY: 1.15,
+      duration: 160,
+      ease: 'Power2',
+      onComplete: () => arc.destroy(),
+    });
+
+    // Sword pivots from the exact same hilt and sweeps across the arc (-45° to +75°)
+    const sword = this.add
+      .image(hiltX, hiltY, isHeavy ? 'sword_surge' : 'sword_normal')
+      .setOrigin(0.5, 0.9)
+      .setScale(isHeavy ? 2.3 : 1.9)
+      .setAngle(-45)
+      .setDepth(26);
+
+    this.tweens.add({
+      targets: sword,
+      angle: 75,
+      alpha: 0,
+      duration: 160,
+      ease: 'Power2',
+      onComplete: () => sword.destroy(),
+    });
+  }
+
+  playEnemyDeathEffect(onComplete) {
+    const x = this.enemySprite.x;
+    const y = this.enemySprite.y;
+
+    this.enemySprite.anims.stop();
+    this.tweens.add({
+      targets: this.enemySprite,
+      scaleX: 0.1,
+      scaleY: 0.1,
+      alpha: 0,
+      angle: 20,
+      duration: 240,
+      ease: 'Power2',
+      onComplete,
+    });
+
+    // Pixel blood burst particles
+    for (let i = 0; i < 10; i++) {
+      const p = this.add
+        .rectangle(x, y, 4, 4, i % 2 === 0 ? 0xe63946 : 0xff758f)
+        .setDepth(24);
+      const angle = (Math.PI * 2 * i) / 10 + Phaser.Math.FloatBetween(-0.2, 0.2);
+      const dist = Phaser.Math.Between(18, 42);
+      this.tweens.add({
+        targets: p,
+        x: x + Math.cos(angle) * dist,
+        y: y + Math.sin(angle) * dist,
+        alpha: 0,
+        duration: 280,
+        onComplete: () => p.destroy(),
+      });
     }
+
+    const skull = this.add.image(x, y - 8, 'skull').setScale(1.8).setDepth(27);
+    this.tweens.add({
+      targets: skull,
+      y: y - 34,
+      alpha: 0,
+      duration: 500,
+      onComplete: () => skull.destroy(),
+    });
   }
 
   addXp(amount) {

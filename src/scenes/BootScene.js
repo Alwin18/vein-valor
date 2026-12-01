@@ -39,6 +39,9 @@ export class BootScene extends Phaser.Scene {
     this.load.image('heart_full', `${base}/ui_heart_full.png`);
     this.load.image('flask_red', `${base}/flask_big_red.png`);
     this.load.image('essence_icon', `${base}/coin_anim_f0.png`);
+    this.load.image('sword_normal', `${base}/weapon_knight_sword.png`);
+    this.load.image('sword_surge', `${base}/weapon_red_gem_sword.png`);
+    this.load.image('skull', `${base}/skull.png`);
 
     for (const sfx of SFX_KEYS) {
       this.load.audio(sfx, `/assets/sfx/${sfx}.wav`);
