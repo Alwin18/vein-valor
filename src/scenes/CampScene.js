@@ -1,11 +1,19 @@
 import * as Phaser from 'phaser';
 import {
   ALTAR_UPGRADES,
+  createRunHero,
   getAltarCost,
   loadSave,
   writeSave,
 } from '../state/gameState.js';
 import { createButton, drawDungeonBackdrop, playSfx } from '../ui/helpers.js';
+
+const BONUS_META = {
+  deepenedVeins: { step: 40, unit: 'HP' },
+  sharpenedFang: { step: 2, unit: 'ATK' },
+  pureBlood: { step: 10, unit: '%' },
+  startingSurge: { step: 1, unit: 'LS' },
+};
 
 export class CampScene extends Phaser.Scene {
   constructor() {
@@ -93,6 +101,7 @@ export class CampScene extends Phaser.Scene {
           this.save.altar[upg.key] = lv + 1;
           writeSave(this.save);
           playSfx(this, 'sfx_essence', 0.45);
+          this.spawnUpgradeToast(cx, cy - 22, `+1 LV! (${upg.name})`);
           this.refreshUI();
         },
         { fontSize: '10px', sfx: 'sfx_essence' }
@@ -100,6 +109,14 @@ export class CampScene extends Phaser.Scene {
 
       this.upgradeCards.push({ upg, titleTxt, descTxt, btn });
     });
+
+    this.nextRunText = this.add
+      .text(320, 290, '', {
+        fontFamily: 'monospace',
+        fontSize: '10px',
+        color: '#d8b4bc',
+      })
+      .setOrigin(0.5);
 
     createButton(this, 320, 330, 190, 30, 'ENTER CATACOMB', () => {
       this.scene.start('BattleScene');
@@ -117,14 +134,43 @@ export class CampScene extends Phaser.Scene {
     this.refreshUI();
   }
 
+  spawnUpgradeToast(x, y, text) {
+    const toast = this.add
+      .text(x, y, text, {
+        fontFamily: 'monospace',
+        fontSize: '10px',
+        fontStyle: 'bold',
+        color: '#80ed99',
+      })
+      .setOrigin(0.5)
+      .setDepth(30);
+
+    this.tweens.add({
+      targets: toast,
+      y: y - 18,
+      alpha: 0,
+      duration: 700,
+      onComplete: () => toast.destroy(),
+    });
+  }
+
   refreshUI() {
     this.essenceText.setText(`Crimson Essence: ${this.save.crimsonEssence}  |  Best Wave: ${this.save.bestWave}`);
     for (const card of this.upgradeCards) {
       const lv = this.save.altar[card.upg.key];
       const cost = getAltarCost(card.upg, lv);
+      const meta = BONUS_META[card.upg.key];
+      const total = lv * meta.step;
       card.titleTxt.setText(`${card.upg.name} (Lv ${lv})`);
-      card.btn.txt.setText(`Buy (${cost})`);
+      card.descTxt.setText(`${card.upg.desc}\nTotal Bonus: +${total} ${meta.unit}`);
+      card.btn.txt.setText(`Buy (${cost} Ess)`);
       card.btn.setEnabled(this.save.crimsonEssence >= cost);
     }
+
+    const preview = createRunHero(this.save);
+    const overhealPct = Math.round((preview.overhealBonus - 1) * 100);
+    this.nextRunText.setText(
+      `Next Run: ${preview.maxHp} HP | ${preview.atk} ATK | ${preview.lifesteal} LS | +${overhealPct}% Overheal`
+    );
   }
 }

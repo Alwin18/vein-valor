@@ -79,7 +79,7 @@ export function createRunHero(save) {
     maxHp,
     hp: maxHp,
     atk: 10 + save.altar.sharpenedFang * 2,
-    atkSpd: 1.0,
+    atkSpd: 1.5,
     critChance: 0.05,
     lifesteal: save.altar.startingSurge,
     overhealBonus: 1 + save.altar.pureBlood * 0.1,

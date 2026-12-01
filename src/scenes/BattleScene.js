@@ -32,6 +32,7 @@ export class BattleScene extends Phaser.Scene {
 
     this.input.keyboard.on('keydown-SPACE', () => this.triggerBloodSurge());
     this.input.keyboard.on('keydown-E', () => this.triggerBloodShield());
+    this.input.keyboard.on('keydown-ESC', () => this.togglePauseMenu());
   }
 
   createHUD() {
@@ -363,6 +364,7 @@ export class BattleScene extends Phaser.Scene {
       this.spawnCurrentEnemy();
     } else {
       this.paused = true;
+      this.refreshUI();
       this.spawnFloatingText(320, 110, `WAVE ${this.wave} CLEARED!`, '#ffbe0b');
       this.time.delayedCall(750, () => this.openBloodPactModal());
     }
@@ -507,7 +509,82 @@ export class BattleScene extends Phaser.Scene {
     this.spawnWave();
   }
 
-  onHeroDeath() {
+  togglePauseMenu() {
+    if (this.gameOver || this.modalContainer) return;
+
+    if (this.pauseMenuContainer) {
+      this.closePauseMenu();
+      return;
+    }
+
+    this.paused = true;
+    this.refreshControls();
+
+    const menu = this.add.container(0, 0).setDepth(55);
+    menu.add(this.add.rectangle(320, 180, 640, 360, 0x090407, 0.82).setInteractive());
+    menu.add(this.add.rectangle(320, 180, 260, 196, 0x1a0d13).setStrokeStyle(2, 0x9e2a3b));
+
+    menu.add(
+      this.add
+        .text(320, 112, 'PAUSED', {
+          fontFamily: 'monospace',
+          fontSize: '18px',
+          fontStyle: 'bold',
+          color: '#e63946',
+        })
+        .setOrigin(0.5)
+    );
+
+    const resumeBtn = createButton(
+      this,
+      320,
+      154,
+      170,
+      28,
+      'LANJUTKAN',
+      () => this.closePauseMenu(),
+      { bgColor: 0x6b1424, hoverColor: 0x911d32, borderColor: 0xff4d6d, fontSize: '11px' }
+    );
+
+    const finishBtn = createButton(
+      this,
+      320,
+      192,
+      170,
+      28,
+      'SELESAI',
+      () => {
+        this.closePauseMenu();
+        this.onHeroDeath(true);
+      },
+      { fontSize: '11px' }
+    );
+
+    const quitBtn = createButton(
+      this,
+      320,
+      230,
+      170,
+      28,
+      'QUIT',
+      () => this.scene.start('TitleScene'),
+      { bgColor: 0x261216, hoverColor: 0x4a1a22, borderColor: 0x6e2b36, fontSize: '11px' }
+    );
+
+    menu.add([resumeBtn.container, finishBtn.container, quitBtn.container]);
+    this.pauseMenuContainer = menu;
+  }
+
+  closePauseMenu() {
+    if (this.pauseMenuContainer) {
+      this.pauseMenuContainer.destroy();
+      this.pauseMenuContainer = null;
+    }
+    this.paused = false;
+    this.refreshControls();
+  }
+
+  onHeroDeath(voluntary = false) {
     this.gameOver = true;
     this.paused = true;
 
@@ -523,7 +600,7 @@ export class BattleScene extends Phaser.Scene {
 
     overlay.add(
       this.add
-        .text(320, 108, 'YOUR VEINS RAN DRY', {
+        .text(320, 108, voluntary ? 'RUN ENDED' : 'YOUR VEINS RAN DRY', {
           fontFamily: 'monospace',
           fontSize: '18px',
           fontStyle: 'bold',
