@@ -1,21 +1,8 @@
 import * as Phaser from 'phaser';
-
-class BootScene extends Phaser.Scene {
-  constructor() {
-    super('BootScene');
-  }
-
-  create() {
-    this.add
-      .text(320, 180, 'VEIN & VALOR\nPhaser 4 Ready', {
-        fontFamily: 'monospace',
-        fontSize: '20px',
-        color: '#e63946',
-        align: 'center',
-      })
-      .setOrigin(0.5);
-  }
-}
+import { BootScene } from './scenes/BootScene.js';
+import { TitleScene } from './scenes/TitleScene.js';
+import { CampScene } from './scenes/CampScene.js';
+import { BattleScene } from './scenes/BattleScene.js';
 
 const config = {
   type: Phaser.AUTO,
@@ -28,7 +15,7 @@ const config = {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [BootScene],
+  scene: [BootScene, TitleScene, CampScene, BattleScene],
 };
 
 new Phaser.Game(config);
