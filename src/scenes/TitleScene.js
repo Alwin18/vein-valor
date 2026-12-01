@@ -1,0 +1,89 @@
+import * as Phaser from 'phaser';
+import { loadSave, resetSave, writeSave } from '../state/gameState.js';
+import { createButton, drawDungeonBackdrop } from '../ui/helpers.js';
+
+export class TitleScene extends Phaser.Scene {
+  constructor() {
+    super('TitleScene');
+  }
+
+  create() {
+    drawDungeonBackdrop(this);
+    let save = loadSave();
+
+    this.add
+      .sprite(320, 108, 'knight_0')
+      .setScale(3)
+      .play('knight_idle');
+
+    this.add
+      .text(320, 158, 'VEIN & VALOR', {
+        fontFamily: 'monospace',
+        fontSize: '28px',
+        fontStyle: 'bold',
+        color: '#e63946',
+      })
+      .setOrigin(0.5);
+
+    this.add
+      .text(320, 184, 'Your Blood Is Your Only Coin', {
+        fontFamily: 'monospace',
+        fontSize: '11px',
+        color: '#d8b4bc',
+      })
+      .setOrigin(0.5);
+
+    createButton(this, 320, 226, 170, 32, 'START RUN', () => {
+      this.scene.start('BattleScene');
+    }, {
+      bgColor: 0x6b1424,
+      hoverColor: 0x911d32,
+      borderColor: 0xff4d6d,
+      fontSize: '13px',
+    });
+
+    const hasProgress = save.crimsonEssence > 0 || save.bestWave > 0;
+    createButton(this, 320, 266, 170, 28, 'ALTAR / CAMP', () => {
+      this.scene.start('CampScene');
+    }, {
+      enabled: hasProgress || true,
+      fontSize: '11px',
+    });
+
+    const sfxBtn = createButton(
+      this,
+      90,
+      330,
+      110,
+      24,
+      `SFX: ${save.sfxEnabled ? 'ON' : 'OFF'}`,
+      () => {
+        save = loadSave();
+        save.sfxEnabled = !save.sfxEnabled;
+        writeSave(save);
+        sfxBtn.txt.setText(`SFX: ${save.sfxEnabled ? 'ON' : 'OFF'}`);
+      },
+      { fontSize: '10px' }
+    );
+
+    createButton(this, 550, 330, 110, 24, 'RESET SAVE', () => {
+      save = resetSave();
+      this.scene.restart();
+    }, {
+      bgColor: 0x261216,
+      hoverColor: 0x4a1a22,
+      borderColor: 0x6e2b36,
+      fontSize: '10px',
+    });
+
+    if (save.bestWave > 0) {
+      this.add
+        .text(320, 330, `Best Wave: ${save.bestWave}  |  Essence: ${save.crimsonEssence}`, {
+          fontFamily: 'monospace',
+          fontSize: '10px',
+          color: '#f4a261',
+        })
+        .setOrigin(0.5);
+    }
+  }
+}
