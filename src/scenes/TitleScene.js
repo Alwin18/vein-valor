@@ -33,17 +33,23 @@ export class TitleScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
 
-    createButton(this, 320, 226, 170, 32, 'START RUN', () => {
+    createButton(this, 320, 216, 170, 28, 'START RUN', () => {
       this.scene.start('BattleScene');
     }, {
       bgColor: 0x6b1424,
       hoverColor: 0x911d32,
       borderColor: 0xff4d6d,
-      fontSize: '13px',
+      fontSize: '12px',
     });
 
-    createButton(this, 320, 266, 170, 28, 'ALTAR / CAMP', () => {
+    createButton(this, 320, 250, 170, 26, 'ALTAR / CAMP', () => {
       this.scene.start('CampScene');
+    }, {
+      fontSize: '11px',
+    });
+
+    createButton(this, 320, 282, 170, 26, 'COMPENDIUM', () => {
+      this.scene.start('CompendiumScene');
     }, {
       fontSize: '11px',
     });

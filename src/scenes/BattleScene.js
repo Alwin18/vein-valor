@@ -2,7 +2,9 @@ import * as Phaser from 'phaser';
 import { getWaveEnemies } from '../data/enemies.js';
 import { createRunHero, loadSave, writeSave } from '../state/gameState.js';
 import {
+  createActivePactsModal,
   createBloodPactModal,
+  createGamblerModal,
   createPauseMenuModal,
   createRunSummaryModal,
 } from '../ui/battleModals.js';
@@ -21,12 +23,20 @@ export class BattleScene extends Phaser.Scene {
     this.kills = 0;
     this.runEssence = 0;
     this.pactCounts = new Map();
+    this.hiredHelpers = new Set();
+    this.helperSlots = [];
+    this.golemBlocks = 0;
     this.paused = false;
     this.gameOver = false;
+    this.modalContainer = null;
+    this.pactsModalContainer = null;
+    this.pauseMenuContainer = null;
     this.lastControlStateKey = '';
 
     this.heroAtkTimer = 0;
     this.enemyAtkTimer = 0;
+    this.impTimer = 0;
+    this.wispTimer = 0;
     this.shieldTimer = 0;
     this.shieldCd = 0;
 
@@ -35,8 +45,14 @@ export class BattleScene extends Phaser.Scene {
     this.createControls();
     this.spawnWave();
 
+    this.input.keyboard.addCapture('TAB');
     this.input.keyboard.on('keydown-SPACE', () => this.triggerBloodSurge());
     this.input.keyboard.on('keydown-E', () => this.triggerBloodShield());
+    this.input.keyboard.on('keydown-Q', () => this.triggerIronFlask());
+    this.input.keyboard.on('keydown-TAB', (e) => {
+      e?.preventDefault?.();
+      this.toggleActivePactsModal();
+    });
     this.input.keyboard.on('keydown-ESC', () => this.togglePauseMenu());
   }
 
@@ -79,21 +95,21 @@ export class BattleScene extends Phaser.Scene {
   }
 
   createArenaSprites() {
-    this.heroSprite = this.add.sprite(170, 188, 'knight_0').setScale(3).play('knight_idle');
+    this.heroSprite = this.add.sprite(184, 188, 'knight_0').setScale(3).play('knight_idle');
     this.add
-      .text(170, 134, 'Kaelen (You)', { fontFamily: 'monospace', fontSize: '10px', color: '#f5e6e8' })
+      .text(184, 134, 'Kaelen (You)', { fontFamily: 'monospace', fontSize: '10px', color: '#f5e6e8' })
       .setOrigin(0.5);
 
     this.shieldBarText = this.add
-      .text(170, 148, '', { fontFamily: 'monospace', fontSize: '9px', color: '#4cc9f0' })
+      .text(184, 148, '', { fontFamily: 'monospace', fontSize: '9px', color: '#4cc9f0' })
       .setOrigin(0.5);
 
     this.heroStatsText = this.add
-      .text(170, 242, '', { fontFamily: 'monospace', fontSize: '9px', color: '#d8b4bc', align: 'center' })
+      .text(184, 242, '', { fontFamily: 'monospace', fontSize: '9px', color: '#d8b4bc', align: 'center' })
       .setOrigin(0.5);
 
     this.adrenalineBadge = this.add
-      .text(170, 260, 'ADRENALINE +50% SPD!', {
+      .text(184, 268, 'ADRENALINE +50% SPD!', {
         fontFamily: 'monospace',
         fontSize: '9px',
         fontStyle: 'bold',
@@ -117,39 +133,59 @@ export class BattleScene extends Phaser.Scene {
   createControls() {
     this.surgeBtn = createButton(
       this,
-      105,
+      86,
       330,
-      176,
+      142,
       36,
-      'BLOOD SURGE [Space]',
+      'SURGE [Space]',
       () => this.triggerBloodSurge(),
-      { bgColor: 0x5c111e, hoverColor: 0x85182b, borderColor: 0xff4d6d, fontSize: '10px', sfx: 'sfx_surge' }
+      { bgColor: 0x5c111e, hoverColor: 0x85182b, borderColor: 0xff4d6d, fontSize: '9px', sfx: 'sfx_surge' }
     );
 
     this.shieldBtn = createButton(
       this,
-      295,
+      238,
       330,
-      176,
+      142,
       36,
-      'BLOOD SHIELD [E]',
+      'SHIELD [E]',
       () => this.triggerBloodShield(),
-      { bgColor: 0x162a3a, hoverColor: 0x204059, borderColor: 0x4cc9f0, fontSize: '10px', sfx: 'sfx_shield' }
+      { bgColor: 0x162a3a, hoverColor: 0x204059, borderColor: 0x4cc9f0, fontSize: '9px', sfx: 'sfx_shield' }
     );
 
-    this.pactSummaryText = this.add
-      .text(404, 330, 'Pacts: None', {
-        fontFamily: 'monospace',
-        fontSize: '9px',
-        color: '#c9a9b0',
-        wordWrap: { width: 224 },
-      })
-      .setOrigin(0, 0.5);
+    this.flaskBtn = createButton(
+      this,
+      384,
+      330,
+      126,
+      36,
+      'FLASK (0) [Q]',
+      () => this.triggerIronFlask(),
+      { bgColor: 0x2b2112, hoverColor: 0x47361c, borderColor: 0xf4a261, fontSize: '9px', sfx: 'sfx_shield' }
+    );
+
+    this.pactsBtn = createButton(
+      this,
+      534,
+      330,
+      148,
+      36,
+      'PACTS (0)\n[Tab]',
+      () => this.toggleActivePactsModal(),
+      { fontSize: '9px' }
+    );
   }
 
   spawnWave() {
     this.waveEnemies = getWaveEnemies(this.wave);
     this.enemyIndex = 0;
+    if (this.hiredHelpers.has('bone_golem')) {
+      this.golemBlocks = 3;
+    }
+    if (this.hero.waveShield > 0) {
+      this.hero.shield += this.hero.waveShield;
+      this.spawnFloatingText(184, 140, `+${this.hero.waveShield} AEGIS`, '#4cc9f0');
+    }
     this.spawnCurrentEnemy();
   }
 
@@ -195,6 +231,8 @@ export class BattleScene extends Phaser.Scene {
       this.shieldCd = Math.max(0, this.shieldCd - delta);
     }
 
+    this.updateHelpers(delta);
+
     const heroInterval = 1000 / this.getEffectiveAtkSpd();
     this.heroAtkTimer += delta;
     if (this.heroAtkTimer >= heroInterval) {
@@ -226,6 +264,36 @@ export class BattleScene extends Phaser.Scene {
     this.refreshControls();
   }
 
+  updateHelpers(delta) {
+    if (this.hiredHelpers.has('blood_imp')) {
+      this.impTimer += delta;
+      if (this.impTimer >= 2000) {
+        this.impTimer -= 2000;
+        const impDmg = Math.max(8, Math.round(this.getEffectiveAtk() * 0.8));
+        const bolt = this.add.rectangle(108, 168, 8, 5, 0xff4d6d).setDepth(24);
+        this.tweens.add({
+          targets: bolt,
+          x: this.enemySprite.x,
+          y: this.enemySprite.y,
+          duration: 140,
+          onComplete: () => {
+            bolt.destroy();
+            if (!this.gameOver) this.damageEnemy(impDmg, '#ff758f', `${impDmg}`);
+          },
+        });
+      }
+    }
+
+    if (this.hiredHelpers.has('siphon_wisp')) {
+      this.wispTimer += delta;
+      if (this.wispTimer >= 1000) {
+        this.wispTimer -= 1000;
+        this.healHero(3, false);
+        this.refreshUI();
+      }
+    }
+  }
+
   heroAttack(mult = 1, isSurge = false) {
     if (!this.enemy || this.enemy.hp <= 0) return;
 
@@ -237,12 +305,13 @@ export class BattleScene extends Phaser.Scene {
     this.spawnSlashEffect(isSurge || isCrit);
 
     if (this.hero.lifesteal > 0) {
-      this.healHero(this.hero.lifesteal, false);
+      this.healHero(this.hero.lifesteal, true);
+      this.refreshUI();
     }
 
     this.tweens.add({
       targets: this.heroSprite,
-      x: 215,
+      x: 222,
       duration: 85,
       yoyo: true,
       ease: 'Power2',
@@ -266,6 +335,13 @@ export class BattleScene extends Phaser.Scene {
   enemyAttack() {
     if (this.gameOver || !this.enemy) return;
 
+    if (this.golemBlocks > 0) {
+      this.golemBlocks -= 1;
+      this.spawnFloatingText(184, 155, 'GOLEM BLOCK!', '#b8c0cc');
+      this.refreshUI();
+      return;
+    }
+
     let dmg = Math.round(this.enemy.atk * this.hero.damageTakenMult);
     if (this.hero.shield > 0) {
       const absorbed = Math.min(this.hero.shield, dmg);
@@ -276,9 +352,9 @@ export class BattleScene extends Phaser.Scene {
     if (dmg > 0) {
       this.hero.hp = Math.max(0, this.hero.hp - dmg);
       this.flashSprite(this.heroSprite);
-      this.spawnFloatingText(170, 155, `-${dmg}`, '#ff4d6d');
+      this.spawnFloatingText(184, 155, `-${dmg}`, '#ff4d6d');
     } else {
-      this.spawnFloatingText(170, 155, 'BLOCKED', '#4cc9f0');
+      this.spawnFloatingText(184, 155, 'BLOCKED', '#4cc9f0');
     }
 
     if (this.enemy.leech > 0 && this.enemy.hp > 0) {
@@ -312,7 +388,22 @@ export class BattleScene extends Phaser.Scene {
     this.shieldTimer = 5000;
     this.shieldCd = 8000;
     playSfx(this, 'sfx_shield', 0.45);
-    this.spawnFloatingText(170, 140, `+${this.hero.shield} SHIELD`, '#4cc9f0');
+    this.spawnFloatingText(184, 140, `+${this.hero.shield} SHIELD`, '#4cc9f0');
+    this.refreshUI();
+  }
+
+  triggerIronFlask() {
+    if (this.paused || this.gameOver || this.hero.flaskCharges <= 0) return;
+    const cost = Math.max(1, Math.round(this.hero.hp * 0.3));
+    if (this.hero.hp <= cost) return;
+
+    this.hero.flaskCharges -= 1;
+    this.spendHp(cost, 'hp');
+    const shieldGain = cost * 2;
+    this.hero.shield += shieldGain;
+    this.shieldTimer = Math.max(this.shieldTimer, 6000);
+    playSfx(this, 'sfx_shield', 0.5);
+    this.spawnFloatingText(184, 138, `FLASK +${shieldGain} SHIELD`, '#f4a261');
     this.refreshUI();
   }
 
@@ -324,7 +415,7 @@ export class BattleScene extends Phaser.Scene {
       this.hero.hp = Math.max(1, this.hero.hp - amount);
     }
 
-    this.spawnFloatingText(170, 175, `-${amount} HP`, '#e63946');
+    this.spawnFloatingText(184, 175, `-${amount} HP`, '#e63946');
 
     if (this.hero.piggyBank) {
       this.hero.sacrificedPool += Math.round(amount * 0.2);
@@ -351,26 +442,31 @@ export class BattleScene extends Phaser.Scene {
 
     this.hero.hp += healed;
     if (showFloat && healed > 0) {
-      this.spawnFloatingText(170, 142, `+${healed} HP`, '#80ed99');
+      this.spawnFloatingText(184, 142, `+${healed} HP`, '#80ed99');
     }
 
     if (overheal > 0) {
-      const gained = Math.max(1, Math.round(overheal * this.hero.overhealBonus));
+      const gained = Math.max(
+        1,
+        Math.round(overheal * this.hero.overhealBonus * this.hero.essenceMult)
+      );
       this.runEssence += gained;
       playSfx(this, 'sfx_essence', 0.35);
-      this.spawnFloatingText(170, 126, `+${gained} Essence`, '#f4a261');
+      this.spawnFloatingText(184, 126, `+${gained} Essence`, '#f4a261');
     }
   }
 
   onEnemyKilled() {
     this.kills += 1;
     if (this.enemy.bloodDrop > 0) {
-      this.healHero(this.enemy.bloodDrop, true);
+      const mult = this.hiredHelpers.has('siphon_wisp') ? 1.25 : 1;
+      this.healHero(Math.round(this.enemy.bloodDrop * mult), true);
     }
     if (this.enemy.essenceDrop > 0) {
-      this.runEssence += this.enemy.essenceDrop;
+      const gained = Math.max(1, Math.round(this.enemy.essenceDrop * this.hero.essenceMult));
+      this.runEssence += gained;
       playSfx(this, 'sfx_essence', 0.5);
-      this.spawnFloatingText(465, 135, `+${this.enemy.essenceDrop} Essence!`, '#f4a261');
+      this.spawnFloatingText(465, 135, `+${gained} Essence!`, '#f4a261');
     }
 
     this.addXp(this.enemy.xp);
@@ -383,11 +479,54 @@ export class BattleScene extends Phaser.Scene {
         this.spawnCurrentEnemy();
       } else {
         this.paused = true;
-        this.refreshControls();
+        this.healHero(Math.round(this.hero.maxHp * 0.2), true);
+        this.refreshUI();
         this.spawnFloatingText(320, 110, `WAVE ${this.wave} CLEARED!`, '#ffbe0b');
-        this.time.delayedCall(650, () => this.openBloodPactModal());
+        this.time.delayedCall(650, () => this.openPostWaveFlow());
       }
     });
+  }
+
+  openPostWaveFlow() {
+    const triggerGambler = this.wave >= 2 && this.wave % 5 !== 0 && Math.random() < 0.35;
+    if (triggerGambler) {
+      this.modalContainer = createGamblerModal(this, {
+        hero: this.hero,
+        onSpendHp: (amount, field) => this.spendHp(amount, field),
+        onWinRelic: (relic) => {
+          relic.apply(this.hero, this);
+          this.pactCounts.set(relic.name, (this.pactCounts.get(relic.name) || 0) + 1);
+          this.refreshUI();
+        },
+        onClose: () => {
+          if (this.modalContainer) {
+            this.modalContainer.destroy();
+            this.modalContainer = null;
+          }
+          this.openBloodPactModal();
+        },
+      });
+      return;
+    }
+    this.openBloodPactModal();
+  }
+
+  hireHelper(helper) {
+    if (this.hiredHelpers.has(helper.id)) return;
+    this.hiredHelpers.add(helper.id);
+    if (helper.id === 'bone_golem') {
+      this.golemBlocks = 3;
+    }
+
+    const slotIdx = this.helperSlots.length;
+    const hx = 96;
+    const hy = 154 + slotIdx * 38;
+    const sprite = this.add
+      .sprite(hx, hy, `${helper.spriteKey}_0`)
+      .setScale(1.9)
+      .setTint(helper.tint)
+      .play(`${helper.spriteKey}_idle`);
+    this.helperSlots.push(sprite);
   }
 
   spawnSlashEffect(isHeavy = false) {
@@ -471,17 +610,21 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
+  grantLevelUp() {
+    this.hero.level += 1;
+    this.hero.xpNeeded = 30 + (this.hero.level - 1) * 20;
+    this.hero.maxHp += 20;
+    this.hero.atk += 1;
+    this.healHero(Math.round(this.hero.maxHp * 0.1), false);
+    playSfx(this, 'sfx_level_up', 0.45);
+    this.spawnFloatingText(184, 112, `LEVEL UP! Lv ${this.hero.level}`, '#c77dff');
+  }
+
   addXp(amount) {
     this.hero.xp += amount;
     while (this.hero.xp >= this.hero.xpNeeded) {
       this.hero.xp -= this.hero.xpNeeded;
-      this.hero.level += 1;
-      this.hero.xpNeeded = 30 + (this.hero.level - 1) * 20;
-      this.hero.maxHp += 20;
-      this.hero.atk += 1;
-      this.healHero(Math.round(this.hero.maxHp * 0.1), false);
-      playSfx(this, 'sfx_level_up', 0.45);
-      this.spawnFloatingText(170, 112, `LEVEL UP! Lv ${this.hero.level}`, '#c77dff');
+      this.grantLevelUp();
     }
   }
 
@@ -491,10 +634,15 @@ export class BattleScene extends Phaser.Scene {
     this.modalContainer = createBloodPactModal(this, {
       wave: this.wave,
       hero: this.hero,
+      hiredHelperIds: this.hiredHelpers,
       onSpendHp: (amount, field) => this.spendHp(amount, field),
-      onAcceptPact: (pact) => {
-        pact.apply(this.hero);
-        this.pactCounts.set(pact.name, (this.pactCounts.get(pact.name) || 0) + 1);
+      onAcceptCard: (card) => {
+        if (card.category === 'helper') {
+          this.hireHelper(card);
+        } else {
+          card.apply(this.hero, this);
+        }
+        this.pactCounts.set(card.name, (this.pactCounts.get(card.name) || 0) + 1);
       },
       onClose: () => this.closeModalAndNextWave(),
     });
@@ -510,8 +658,36 @@ export class BattleScene extends Phaser.Scene {
     this.spawnWave();
   }
 
+  toggleActivePactsModal() {
+    if (this.gameOver || this.modalContainer || this.pauseMenuContainer) return;
+    if (this.pactsModalContainer) {
+      this.closeActivePactsModal();
+      return;
+    }
+
+    this.paused = true;
+    this.refreshControls();
+    this.pactsModalContainer = createActivePactsModal(this, {
+      pactCounts: this.pactCounts,
+      onClose: () => this.closeActivePactsModal(),
+    });
+  }
+
+  closeActivePactsModal() {
+    if (this.pactsModalContainer) {
+      this.pactsModalContainer.destroy();
+      this.pactsModalContainer = null;
+    }
+    this.paused = false;
+    this.refreshControls();
+  }
+
   togglePauseMenu() {
     if (this.gameOver || this.modalContainer) return;
+    if (this.pactsModalContainer) {
+      this.closeActivePactsModal();
+      return;
+    }
     if (this.pauseMenuContainer) {
       this.closePauseMenu();
       return;
@@ -559,16 +735,6 @@ export class BattleScene extends Phaser.Scene {
     });
   }
 
-  formatPactSummary() {
-    if (this.pactCounts.size === 0) return 'Pacts: None';
-    const entries = [...this.pactCounts.entries()].map(([name, count]) =>
-      count > 1 ? `${name} x${count}` : name
-    );
-    const shown = entries.slice(0, 3);
-    const extra = entries.length - shown.length;
-    return `Pacts: ${shown.join(', ')}${extra > 0 ? ` +${extra} more` : ''}`;
-  }
-
   refreshUI() {
     const hpRatio = Math.max(0, this.hero.hp / this.hero.maxHp);
     this.hpBarFill.width = Math.max(0, 168 * hpRatio);
@@ -582,10 +748,15 @@ export class BattleScene extends Phaser.Scene {
     this.enemyCountText.setText(`Enemy ${this.enemyIndex + 1} / ${this.waveEnemies.length}`);
     this.essenceText.setText(`Essence: +${this.runEssence}`);
 
-    this.shieldBarText.setText(this.hero.shield > 0 ? `Shield: ${this.hero.shield}` : '');
+    const shieldParts = [];
+    if (this.hero.shield > 0) shieldParts.push(`Shield: ${this.hero.shield}`);
+    if (this.golemBlocks > 0) shieldParts.push(`Golem: ${this.golemBlocks}`);
+    this.shieldBarText.setText(shieldParts.join(' | '));
+
     const effSpd = this.getEffectiveAtkSpd().toFixed(2);
+    const critPct = Math.round(this.hero.critChance * 100);
     this.heroStatsText.setText(
-      `ATK ${this.getEffectiveAtk()} | SPD ${effSpd}/s | LS ${this.hero.lifesteal}`
+      `ATK ${this.getEffectiveAtk()} | SPD ${effSpd}/s\nLS ${this.hero.lifesteal} | CRIT ${critPct}%`
     );
     this.adrenalineBadge.setVisible(hpRatio < 0.3 && this.hero.hp > 0);
     this.vignette.setStrokeStyle(6, 0xe63946, hpRatio < 0.25 ? 0.65 : 0);
@@ -597,26 +768,34 @@ export class BattleScene extends Phaser.Scene {
       this.enemyHpText.setText(`${this.enemy.hp} / ${this.enemy.maxHp}`);
     }
 
-    this.pactSummaryText.setText(this.formatPactSummary());
+    let totalPacts = 0;
+    for (const c of this.pactCounts.values()) totalPacts += c;
+    this.pactsBtn.txt.setText(`PACTS (${totalPacts})\n[Tab]`);
     this.refreshControls();
   }
 
   refreshControls() {
     const enemyAlive = Boolean(this.enemy && this.enemy.hp > 0);
     const cdSec = Math.ceil(this.shieldCd / 1000);
-    const key = `${this.paused}|${enemyAlive}|${this.hero.hp}|${this.hero.maxHp}|${cdSec}`;
+    const key = `${this.paused}|${enemyAlive}|${this.hero.hp}|${this.hero.maxHp}|${cdSec}|${this.hero.flaskCharges}`;
     if (key === this.lastControlStateKey) return;
     this.lastControlStateKey = key;
 
     const surgeCost = Math.max(10, Math.round(this.hero.hp * 0.1));
-    this.surgeBtn.txt.setText(`SURGE (-${surgeCost} HP) [Space]`);
+    this.surgeBtn.txt.setText(`SURGE (-${surgeCost} HP)\n[Space]`);
     this.surgeBtn.setEnabled(!this.paused && enemyAlive && this.hero.hp > surgeCost);
 
     const shieldCost = Math.round(this.hero.maxHp * 0.15);
     this.shieldBtn.txt.setText(
-      this.shieldCd > 0 ? `SHIELD (${cdSec}s)` : `SHIELD (-${shieldCost} HP) [E]`
+      this.shieldCd > 0 ? `SHIELD (${cdSec}s)\n[E]` : `SHIELD (-${shieldCost} HP)\n[E]`
     );
     this.shieldBtn.setEnabled(!this.paused && this.shieldCd <= 0 && this.hero.hp > shieldCost);
+
+    const flaskCost = Math.max(1, Math.round(this.hero.hp * 0.3));
+    this.flaskBtn.txt.setText(`FLASK (${this.hero.flaskCharges})\n[Q]`);
+    this.flaskBtn.setEnabled(
+      !this.paused && this.hero.flaskCharges > 0 && this.hero.hp > flaskCost
+    );
   }
 
   flashSprite(sprite) {

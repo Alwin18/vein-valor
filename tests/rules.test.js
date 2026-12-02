@@ -25,12 +25,21 @@ function createMockStorage(shouldThrowOnSet = false) {
   };
 }
 
-test('createRunHero applies Altar upgrades accurately', () => {
+test('createRunHero applies all 8 Altar upgrades and caps critChance at 1.0', () => {
   const save = {
     crimsonEssence: 50,
     bestWave: 5,
     sfxEnabled: true,
-    altar: { deepenedVeins: 2, sharpenedFang: 3, pureBlood: 2, startingSurge: 1 },
+    altar: {
+      deepenedVeins: 2,
+      sharpenedFang: 3,
+      pureBlood: 2,
+      startingSurge: 1,
+      quickenedPulse: 5,
+      bloodAegis: 3,
+      crimsonGreed: 4,
+      fatalEdge: 30,
+    },
   };
   const hero = createRunHero(save);
   assert.equal(hero.maxHp, 480);
@@ -38,6 +47,10 @@ test('createRunHero applies Altar upgrades accurately', () => {
   assert.equal(hero.atk, 16);
   assert.equal(hero.lifesteal, 1);
   assert.ok(Math.abs(hero.overhealBonus - 1.2) < 1e-9);
+  assert.equal(hero.atkSpd, 1.4);
+  assert.equal(hero.waveShield, 75);
+  assert.equal(hero.essenceMult, 1.6);
+  assert.equal(hero.critChance, 1);
 });
 
 test('getAltarCost scales by 1.5x rounded up', () => {
@@ -47,22 +60,30 @@ test('getAltarCost scales by 1.5x rounded up', () => {
   assert.equal(getAltarCost(veins, 2), 23);
 });
 
-test('getWaveEnemies builds 4 normal enemies or 1 Boss and scales on cycle 2', () => {
+test('getWaveEnemies builds 4 normal enemies or 1 Boss across Waves 1-10 and scales on cycle 2', () => {
   const w1 = getWaveEnemies(1);
   assert.equal(w1.length, 4);
   assert.equal(w1[0].isBoss, false);
 
   const w5 = getWaveEnemies(5);
   assert.equal(w5.length, 1);
+  assert.equal(w5[0].id, 'crimson_warden');
   assert.equal(w5[0].isBoss, true);
   assert.equal(w5[0].maxHp, 750);
 
   const w10 = getWaveEnemies(10);
-  assert.equal(w10[0].maxHp, Math.round(750 * 1.25));
-  assert.equal(w10[0].atk, Math.round(56 * 1.15));
+  assert.equal(w10.length, 1);
+  assert.equal(w10[0].id, 'blood_ogre');
+  assert.equal(w10[0].isBoss, true);
+  assert.equal(w10[0].maxHp, 1350);
+
+  const w15 = getWaveEnemies(15);
+  assert.equal(w15[0].id, 'crimson_warden');
+  assert.equal(w15[0].maxHp, Math.round(750 * 1.3));
+  assert.equal(w15[0].atk, Math.round(56 * 1.18));
 });
 
-test('getPactCost enforces safe HP thresholds and drawRandomPacts returns unique cards', () => {
+test('getPactCost enforces safe HP thresholds and drawRandomPacts excludes hired helpers', () => {
   const maxHpPact = BLOOD_PACTS.find((p) => p.costType === 'maxHpPct');
   const curHpPact = BLOOD_PACTS.find((p) => p.costType === 'currentHpPct');
 
@@ -70,9 +91,16 @@ test('getPactCost enforces safe HP thresholds and drawRandomPacts returns unique
   assert.equal(getPactCost(maxHpPact, { maxHp: 400, hp: 400 }).canAfford, true);
   assert.equal(getPactCost(curHpPact, { maxHp: 400, hp: 1 }).canAfford, false);
 
-  const hand = drawRandomPacts(3);
+  const hired = new Set(['blood_imp', 'siphon_wisp', 'bone_golem']);
+  const hand = drawRandomPacts(3, hired);
   assert.equal(hand.length, 3);
   assert.equal(new Set(hand.map((p) => p.id)).size, 3);
+  assert.equal(hand.some((p) => hired.has(p.id)), false);
+
+  const vial = BLOOD_PACTS.find((p) => p.id === 'crimson_vial');
+  const hurtHero = { maxHp: 400, hp: 50 };
+  vial.apply(hurtHero);
+  assert.equal(hurtHero.hp, 250);
 });
 
 test('writeSave and loadSave handle storage errors gracefully and cache SFX state', () => {

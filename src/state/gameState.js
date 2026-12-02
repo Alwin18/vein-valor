@@ -9,6 +9,10 @@ const DEFAULT_SAVE = {
     sharpenedFang: 0,
     pureBlood: 0,
     startingSurge: 0,
+    quickenedPulse: 0,
+    bloodAegis: 0,
+    crimsonGreed: 0,
+    fatalEdge: 0,
   },
 };
 
@@ -20,6 +24,7 @@ export const ALTAR_UPGRADES = [
     baseCost: 10,
     step: 40,
     unit: 'HP',
+    maxLevel: null,
   },
   {
     key: 'sharpenedFang',
@@ -28,6 +33,7 @@ export const ALTAR_UPGRADES = [
     baseCost: 15,
     step: 2,
     unit: 'ATK',
+    maxLevel: null,
   },
   {
     key: 'pureBlood',
@@ -36,6 +42,7 @@ export const ALTAR_UPGRADES = [
     baseCost: 20,
     step: 10,
     unit: '%',
+    maxLevel: null,
   },
   {
     key: 'startingSurge',
@@ -44,6 +51,43 @@ export const ALTAR_UPGRADES = [
     baseCost: 30,
     step: 1,
     unit: 'LS',
+    maxLevel: 100,
+  },
+  {
+    key: 'quickenedPulse',
+    name: 'Quickened Pulse',
+    desc: '+0.08 Base ATK SPD',
+    baseCost: 20,
+    step: 0.08,
+    unit: '/s',
+    maxLevel: 100,
+  },
+  {
+    key: 'bloodAegis',
+    name: 'Blood Aegis',
+    desc: '+25 Wave Shield',
+    baseCost: 25,
+    step: 25,
+    unit: 'Shd',
+    maxLevel: 100,
+  },
+  {
+    key: 'crimsonGreed',
+    name: 'Crimson Greed',
+    desc: '+15% Total Essence',
+    baseCost: 25,
+    step: 15,
+    unit: '%',
+    maxLevel: 100,
+  },
+  {
+    key: 'fatalEdge',
+    name: 'Fatal Edge',
+    desc: '+4% Crit Chance',
+    baseCost: 25,
+    step: 4,
+    unit: '%',
+    maxLevel: 100,
   },
 ];
 
@@ -104,15 +148,19 @@ export function getAltarCost(upgrade, level) {
 
 /** Build starting hero stats for a new run using Altar meta-upgrades. */
 export function createRunHero(save) {
-  const maxHp = 400 + save.altar.deepenedVeins * UPGRADE_BY_KEY.deepenedVeins.step;
+  const a = save.altar;
+  const maxHp = 400 + a.deepenedVeins * UPGRADE_BY_KEY.deepenedVeins.step;
   return {
     maxHp,
     hp: maxHp,
-    atk: 10 + save.altar.sharpenedFang * UPGRADE_BY_KEY.sharpenedFang.step,
-    atkSpd: 1.0,
-    critChance: 0.05,
-    lifesteal: save.altar.startingSurge * UPGRADE_BY_KEY.startingSurge.step,
-    overhealBonus: 1 + (save.altar.pureBlood * UPGRADE_BY_KEY.pureBlood.step) / 100,
+    atk: 10 + a.sharpenedFang * UPGRADE_BY_KEY.sharpenedFang.step,
+    atkSpd: Number((1.0 + a.quickenedPulse * UPGRADE_BY_KEY.quickenedPulse.step).toFixed(2)),
+    // shortcut: critChance caps at 100% (Lv 24+) while maxLevel is 100
+    critChance: Math.min(1, Number((0.05 + (a.fatalEdge * UPGRADE_BY_KEY.fatalEdge.step) / 100).toFixed(2))),
+    lifesteal: a.startingSurge * UPGRADE_BY_KEY.startingSurge.step,
+    overhealBonus: 1 + (a.pureBlood * UPGRADE_BY_KEY.pureBlood.step) / 100,
+    essenceMult: Number((1 + (a.crimsonGreed * UPGRADE_BY_KEY.crimsonGreed.step) / 100).toFixed(2)),
+    waveShield: a.bloodAegis * UPGRADE_BY_KEY.bloodAegis.step,
     damageTakenMult: 1.0,
     desperateMight: false,
     piggyBank: false,

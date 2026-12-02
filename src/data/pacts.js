@@ -110,6 +110,23 @@ export const BLOOD_PACTS = [
       }
     },
   },
+  {
+    id: 'crimson_vial',
+    name: 'Crimson Vial',
+    category: 'consumable',
+    effectText: 'Heal 50% Max HP immediately',
+    costType: 'maxHpPct',
+    costPct: 0.10,
+    costLabel: '-10% Max HP',
+    apply(hero, scene) {
+      const amt = Math.round(hero.maxHp * 0.5);
+      if (scene && scene.healHero) {
+        scene.healHero(amt, true);
+      } else {
+        hero.hp = Math.min(hero.maxHp, hero.hp + amt);
+      }
+    },
+  },
 ];
 
 /** Compute exact HP cost for a pact/helper and whether hero can safely survive it. */

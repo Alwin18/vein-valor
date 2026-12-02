@@ -1,6 +1,10 @@
-import { RARE_RELICS } from '../data/helpersNpc.js';
-import { drawRandomPacts, getPactCost } from '../data/pacts.js';
+import { HELPER_NPCS, RARE_RELICS } from '../data/helpersNpc.js';
+import { BLOOD_PACTS, drawRandomPacts, getPactCost } from '../data/pacts.js';
 import { createButton, playSfx } from './helpers.js';
+
+const EFFECT_BY_NAME = Object.fromEntries(
+  [...BLOOD_PACTS, ...HELPER_NPCS, ...RARE_RELICS].map((item) => [item.name, item.effectText])
+);
 
 function createModalFrame(scene, width, height, borderColor, depth) {
   const container = scene.add.container(0, 0).setDepth(depth);
@@ -281,4 +285,66 @@ export function createRunSummaryModal(scene, { voluntary, wave, kills, runEssenc
 
   overlay.add([campBtn.container, retryBtn.container]);
   return overlay;
+}
+
+/** Build the Active Pacts / Helpers / Relics inspection popup. */
+export function createActivePactsModal(scene, { pactCounts, onClose }) {
+  const modal = createModalFrame(scene, 520, 260, 0x9e2a3b, 54);
+
+  modal.add(
+    scene.add
+      .text(320, 72, 'ACTIVE PACTS, HELPERS & RELICS', {
+        fontFamily: 'monospace',
+        fontSize: '13px',
+        fontStyle: 'bold',
+        color: '#e63946',
+      })
+      .setOrigin(0.5)
+  );
+
+  const entries = [...pactCounts.entries()];
+  if (entries.length === 0) {
+    modal.add(
+      scene.add
+        .text(320, 175, 'No active pacts, helpers, or relics yet.\nClear a wave to visit Vael, The Blood Broker.', {
+          fontFamily: 'monospace',
+          fontSize: '10px',
+          color: '#c9a9b0',
+          align: 'center',
+          lineSpacing: 6,
+        })
+        .setOrigin(0.5)
+    );
+  } else {
+    entries.slice(0, 12).forEach(([name, count], idx) => {
+      const col = idx % 2;
+      const row = Math.floor(idx / 2);
+      const x = 80 + col * 250;
+      const y = 102 + row * 28;
+      const label = count > 1 ? `${name} x${count}` : name;
+      const effect = EFFECT_BY_NAME[name] || '';
+
+      modal.add(
+        scene.add.text(x, y, `${label}`, {
+          fontFamily: 'monospace',
+          fontSize: '9px',
+          fontStyle: 'bold',
+          color: '#f5e6e8',
+        })
+      );
+      modal.add(
+        scene.add.text(x, y + 11, effect, {
+          fontFamily: 'monospace',
+          fontSize: '8px',
+          color: '#95d5b2',
+        })
+      );
+    });
+  }
+
+  const closeBtn = createButton(scene, 320, 286, 140, 26, 'CLOSE [Tab]', onClose, {
+    fontSize: '10px',
+  });
+  modal.add(closeBtn.container);
+  return modal;
 }

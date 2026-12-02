@@ -2,6 +2,7 @@ import * as Phaser from 'phaser';
 import { BootScene } from './scenes/BootScene.js';
 import { TitleScene } from './scenes/TitleScene.js';
 import { CampScene } from './scenes/CampScene.js';
+import { CompendiumScene } from './scenes/CompendiumScene.js';
 import { BattleScene } from './scenes/BattleScene.js';
 
 const config = {
@@ -15,7 +16,7 @@ const config = {
     mode: Phaser.Scale.FIT,
     autoCenter: Phaser.Scale.CENTER_BOTH,
   },
-  scene: [BootScene, TitleScene, CampScene, BattleScene],
+  scene: [BootScene, TitleScene, CampScene, CompendiumScene, BattleScene],
 };
 
 new Phaser.Game(config);
