@@ -3,20 +3,9 @@ import { ENEMY_TYPES } from '../data/enemies.js';
 import { HELPER_NPCS, RARE_RELICS } from '../data/helpersNpc.js';
 import { BLOOD_PACTS } from '../data/pacts.js';
 import { ALTAR_UPGRADES } from '../state/gameState.js';
-import { createButton, drawDungeonBackdrop } from '../ui/helpers.js';
+import { createButton, createPager, drawDungeonBackdrop } from '../ui/helpers.js';
 
 const PAGE_SIZE = 4;
-
-const ALTAR_NOTES = {
-  deepenedVeins: 'Increases starting Max HP (life + in-run currency).',
-  sharpenedFang: 'Increases starting base attack damage.',
-  pureBlood: 'Increases Crimson Essence gained from Overheal.',
-  startingSurge: 'Restores HP on every hero hit from Wave 1.',
-  quickenedPulse: 'Increases base attacks per second from Wave 1.',
-  bloodAegis: 'Grants automatic Shield at the start of every wave.',
-  crimsonGreed: 'Multiplies all Essence from kills, Bosses, and Overheal.',
-  fatalEdge: 'Increases base 2x critical hit chance (caps at 100%).',
-};
 
 function describeEnemy(e) {
   const notes = [];
@@ -64,37 +53,12 @@ export class CompendiumScene extends Phaser.Scene {
       this.scene.start('TitleScene');
     }, { fontSize: '10px' });
 
-    this.prevBtn = createButton(
-      this,
-      478,
-      330,
-      44,
-      26,
-      '<',
-      () => {
-        if (this.page <= 0) return;
-        this.page -= 1;
-        this.renderList();
-      },
-      { fontSize: '11px' }
-    );
-    this.pageText = this.add
-      .text(532, 330, '', { fontFamily: 'monospace', fontSize: '10px', color: '#f5e6e8' })
-      .setOrigin(0.5);
-    this.nextBtn = createButton(
-      this,
-      586,
-      330,
-      44,
-      26,
-      '>',
-      () => {
-        if (this.page >= this.totalPages - 1) return;
-        this.page += 1;
-        this.renderList();
-      },
-      { fontSize: '11px' }
-    );
+    this.pager = createPager(this, 532, 330, (dir) => {
+      const next = this.page + dir;
+      if (next < 0 || next >= this.totalPages) return;
+      this.page = next;
+      this.renderList();
+    });
 
     this.switchTab('enemies');
   }
@@ -152,7 +116,7 @@ export class CompendiumScene extends Phaser.Scene {
       title: u.name,
       titleColor: '#f5e6e8',
       line1: `Effect: ${u.desc} | Base Cost: ${u.baseCost} Ess | Max: ${u.maxLevel ? `Lv ${u.maxLevel}` : '∞'}`,
-      line2: ALTAR_NOTES[u.key] || '',
+      line2: u.note || '',
     }));
   }
 
@@ -198,8 +162,6 @@ export class CompendiumScene extends Phaser.Scene {
       this.listContainer.add([title, line1, line2]);
     });
 
-    this.pageText.setText(`${this.page + 1}/${this.totalPages}`);
-    this.prevBtn.setEnabled(this.page > 0);
-    this.nextBtn.setEnabled(this.page < this.totalPages - 1);
+    this.pager.update(this.page, this.totalPages);
   }
 }

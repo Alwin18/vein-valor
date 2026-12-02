@@ -6,7 +6,7 @@ import {
   loadSave,
   writeSave,
 } from '../state/gameState.js';
-import { createButton, drawDungeonBackdrop, playSfx } from '../ui/helpers.js';
+import { createButton, createPager, drawDungeonBackdrop, playSfx } from '../ui/helpers.js';
 
 const PAGE_SIZE = 8; // 2x4 grid max per page
 
@@ -82,37 +82,12 @@ export class CampScene extends Phaser.Scene {
       fontSize: '10px',
     });
 
-    this.prevBtn = createButton(
-      this,
-      478,
-      330,
-      44,
-      26,
-      '<',
-      () => {
-        if (this.page <= 0) return;
-        this.page -= 1;
-        this.renderPage();
-      },
-      { fontSize: '11px' }
-    );
-    this.pageText = this.add
-      .text(532, 330, '', { fontFamily: 'monospace', fontSize: '10px', color: '#f5e6e8' })
-      .setOrigin(0.5);
-    this.nextBtn = createButton(
-      this,
-      586,
-      330,
-      44,
-      26,
-      '>',
-      () => {
-        if (this.page >= this.totalPages - 1) return;
-        this.page += 1;
-        this.renderPage();
-      },
-      { fontSize: '11px' }
-    );
+    this.pager = createPager(this, 532, 330, (dir) => {
+      const next = this.page + dir;
+      if (next < 0 || next >= this.totalPages) return;
+      this.page = next;
+      this.renderPage();
+    });
 
     this.renderPage();
   }
@@ -210,9 +185,7 @@ export class CampScene extends Phaser.Scene {
       card.btn.setEnabled(!isMax && this.save.crimsonEssence >= cost);
     }
 
-    this.pageText.setText(`${this.page + 1}/${this.totalPages}`);
-    this.prevBtn.setEnabled(this.page > 0);
-    this.nextBtn.setEnabled(this.page < this.totalPages - 1);
+    this.pager.update(this.page, this.totalPages);
 
     const p = createRunHero(this.save);
     const critPct = Math.round(p.critChance * 100);

@@ -10,6 +10,7 @@ import {
   writeSave,
 } from '../src/state/gameState.js';
 import { getWaveEnemies } from '../src/data/enemies.js';
+import { RARE_RELICS } from '../src/data/helpersNpc.js';
 import { BLOOD_PACTS, drawRandomPacts, getPactCost } from '../src/data/pacts.js';
 
 function createMockStorage(shouldThrowOnSet = false) {
@@ -115,4 +116,28 @@ test('writeSave and loadSave handle storage errors gracefully and cache SFX stat
 
   globalThis.localStorage = createMockStorage(true);
   assert.equal(writeSave(reloaded), false);
+});
+
+test('consumables and RARE_RELICS apply expected stat and essence changes', () => {
+  const hero = { maxHp: 400, hp: 200, atk: 10, lifesteal: 0, level: 1, flaskCharges: 0 };
+  const mockScene = { runEssence: 0 };
+
+  const flask = BLOOD_PACTS.find((p) => p.id === 'iron_flask');
+  flask.apply(hero);
+  assert.equal(hero.flaskCharges, 1);
+
+  const contract = BLOOD_PACTS.find((p) => p.id === 'cursed_contract');
+  contract.apply(hero);
+  assert.equal(hero.level, 2);
+  assert.equal(hero.maxHp, 420);
+  assert.equal(hero.atk, 11);
+
+  for (const relic of RARE_RELICS) {
+    relic.apply(hero, mockScene);
+  }
+  assert.equal(hero.atk, Math.round(11 * 1.4));
+  assert.equal(hero.lifesteal, 2);
+  assert.equal(hero.maxHp, 520);
+  assert.equal(hero.hp, 520);
+  assert.equal(mockScene.runEssence, 25);
 });

@@ -75,3 +75,24 @@ export function drawDungeonBackdrop(scene) {
   // Bottom control strip
   scene.add.rectangle(320, 330, 640, 60, 0x0e080c, 0.92).setStrokeStyle(1, 0x3b1c26);
 }
+
+/** Create a shared < page/total > pager bar. */
+export function createPager(scene, centerX, y, onChange) {
+  const prevBtn = createButton(scene, centerX - 54, y, 44, 26, '<', () => onChange(-1), {
+    fontSize: '11px',
+  });
+  const pageText = scene.add
+    .text(centerX, y, '', { fontFamily: 'monospace', fontSize: '10px', color: '#f5e6e8' })
+    .setOrigin(0.5);
+  const nextBtn = createButton(scene, centerX + 54, y, 44, 26, '>', () => onChange(1), {
+    fontSize: '11px',
+  });
+
+  return {
+    update(page, totalPages) {
+      pageText.setText(`${page + 1}/${totalPages}`);
+      prevBtn.setEnabled(page > 0);
+      nextBtn.setEnabled(page < totalPages - 1);
+    },
+  };
+}

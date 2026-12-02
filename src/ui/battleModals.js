@@ -340,6 +340,17 @@ export function createActivePactsModal(scene, { pactCounts, onClose }) {
         })
       );
     });
+    if (entries.length > 12) {
+      modal.add(
+        scene.add
+          .text(320, 266, `...and ${entries.length - 12} more`, {
+            fontFamily: 'monospace',
+            fontSize: '9px',
+            color: '#c9a9b0',
+          })
+          .setOrigin(0.5)
+      );
+    }
   }
 
   const closeBtn = createButton(scene, 320, 286, 140, 26, 'CLOSE [Tab]', onClose, {

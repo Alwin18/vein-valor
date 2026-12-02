@@ -1,4 +1,13 @@
 import * as Phaser from 'phaser';
+import {
+  absorbDamage,
+  applyHeal,
+  applySpendHp,
+  computeEffectiveAtk,
+  computeEffectiveAtkSpd,
+  computeHeroHit,
+  consumeFleshBurst,
+} from '../data/combatRules.js';
 import { getWaveEnemies } from '../data/enemies.js';
 import { createRunHero, loadSave, writeSave } from '../state/gameState.js';
 import {
@@ -204,17 +213,11 @@ export class BattleScene extends Phaser.Scene {
   }
 
   getEffectiveAtk() {
-    let atk = this.hero.atk;
-    if (this.hero.desperateMight) {
-      const missingPct = Math.max(0, (this.hero.maxHp - this.hero.hp) / this.hero.maxHp);
-      atk = Math.round(atk * (1 + missingPct));
-    }
-    return atk;
+    return computeEffectiveAtk(this.hero);
   }
 
   getEffectiveAtkSpd() {
-    const lowHp = this.hero.hp / this.hero.maxHp < 0.3;
-    return lowHp ? this.hero.atkSpd * 1.5 : this.hero.atkSpd;
+    return computeEffectiveAtkSpd(this.hero);
   }
 
   update(_time, delta) {
@@ -223,7 +226,7 @@ export class BattleScene extends Phaser.Scene {
     if (this.shieldTimer > 0) {
       this.shieldTimer = Math.max(0, this.shieldTimer - delta);
       if (this.shieldTimer === 0) {
-        this.hero.shield = 0;
+        this.hero.tempShield = 0;
         this.refreshUI();
       }
     }
@@ -278,7 +281,7 @@ export class BattleScene extends Phaser.Scene {
           duration: 140,
           onComplete: () => {
             bolt.destroy();
-            if (!this.gameOver) this.damageEnemy(impDmg, '#ff758f', `${impDmg}`);
+            if (!this.gameOver && !this.paused) this.damageEnemy(impDmg, '#ff758f', `${impDmg}`);
           },
         });
       }
@@ -288,7 +291,7 @@ export class BattleScene extends Phaser.Scene {
       this.wispTimer += delta;
       if (this.wispTimer >= 1000) {
         this.wispTimer -= 1000;
-        this.healHero(3, false);
+        this.healHero(3, false, false);
         this.refreshUI();
       }
     }
@@ -297,15 +300,13 @@ export class BattleScene extends Phaser.Scene {
   heroAttack(mult = 1, isSurge = false) {
     if (!this.enemy || this.enemy.hp <= 0) return;
 
-    let dmg = Math.round(this.getEffectiveAtk() * mult);
-    const isCrit = Math.random() < this.hero.critChance;
-    if (isCrit) dmg *= 2;
+    const { dmg, isCrit } = computeHeroHit(this.hero, mult);
 
     this.damageEnemy(dmg, isCrit || isSurge ? '#ffbe0b' : '#ffffff', isCrit ? `${dmg}!` : `${dmg}`);
     this.spawnSlashEffect(isSurge || isCrit);
 
     if (this.hero.lifesteal > 0) {
-      this.healHero(this.hero.lifesteal, true);
+      this.healHero(this.hero.lifesteal, true, false);
       this.refreshUI();
     }
 
@@ -342,17 +343,11 @@ export class BattleScene extends Phaser.Scene {
       return;
     }
 
-    let dmg = Math.round(this.enemy.atk * this.hero.damageTakenMult);
-    if (this.hero.shield > 0) {
-      const absorbed = Math.min(this.hero.shield, dmg);
-      this.hero.shield -= absorbed;
-      dmg -= absorbed;
-    }
+    const { hpDamage } = absorbDamage(this.hero, this.enemy.atk);
 
-    if (dmg > 0) {
-      this.hero.hp = Math.max(0, this.hero.hp - dmg);
+    if (hpDamage > 0) {
       this.flashSprite(this.heroSprite);
-      this.spawnFloatingText(184, 155, `-${dmg}`, '#ff4d6d');
+      this.spawnFloatingText(184, 155, `-${hpDamage}`, '#ff4d6d');
     } else {
       this.spawnFloatingText(184, 155, 'BLOCKED', '#4cc9f0');
     }
@@ -384,11 +379,12 @@ export class BattleScene extends Phaser.Scene {
     if (this.hero.hp <= cost) return;
 
     this.spendHp(cost, 'hp');
-    this.hero.shield += Math.round(this.hero.maxHp * 0.35);
+    const gain = Math.round(this.hero.maxHp * 0.35);
+    this.hero.tempShield = (this.hero.tempShield || 0) + gain;
     this.shieldTimer = 5000;
     this.shieldCd = 8000;
     playSfx(this, 'sfx_shield', 0.45);
-    this.spawnFloatingText(184, 140, `+${this.hero.shield} SHIELD`, '#4cc9f0');
+    this.spawnFloatingText(184, 140, `+${gain} SHIELD`, '#4cc9f0');
     this.refreshUI();
   }
 
@@ -400,7 +396,7 @@ export class BattleScene extends Phaser.Scene {
     this.hero.flaskCharges -= 1;
     this.spendHp(cost, 'hp');
     const shieldGain = cost * 2;
-    this.hero.shield += shieldGain;
+    this.hero.tempShield = (this.hero.tempShield || 0) + shieldGain;
     this.shieldTimer = Math.max(this.shieldTimer, 6000);
     playSfx(this, 'sfx_shield', 0.5);
     this.spawnFloatingText(184, 138, `FLASK +${shieldGain} SHIELD`, '#f4a261');
@@ -408,51 +404,31 @@ export class BattleScene extends Phaser.Scene {
   }
 
   spendHp(amount, field = 'hp') {
-    if (field === 'maxHp') {
-      this.hero.maxHp = Math.max(20, this.hero.maxHp - amount);
-      this.hero.hp = Math.min(this.hero.hp, this.hero.maxHp);
-    } else {
-      this.hero.hp = Math.max(1, this.hero.hp - amount);
-    }
-
+    applySpendHp(this.hero, amount, field);
     this.spawnFloatingText(184, 175, `-${amount} HP`, '#e63946');
-
-    if (this.hero.piggyBank) {
-      this.hero.sacrificedPool += Math.round(amount * 0.2);
-      this.tryFleshBurst();
-    }
+    this.tryFleshBurst();
     this.refreshUI();
   }
 
   tryFleshBurst() {
-    if (!this.hero.piggyBank || this.hero.sacrificedPool < 25) return;
     if (!this.enemy || this.enemy.hp <= 0) return;
+    const burst = consumeFleshBurst(this.hero);
+    if (burst <= 0) return;
 
-    const burst = this.hero.sacrificedPool * 2;
-    this.hero.sacrificedPool = 0;
     this.spawnFloatingText(320, 130, `FLESH BURST ${burst}!`, '#ff9f1c');
     this.damageEnemy(burst, '#ff9f1c', `${burst}!`);
   }
 
-  healHero(amount, showFloat = true) {
-    if (amount <= 0) return;
-    const missing = this.hero.maxHp - this.hero.hp;
-    const healed = Math.min(missing, amount);
-    const overheal = amount - healed;
-
-    this.hero.hp += healed;
+  healHero(amount, showFloat = true, allowOverheal = true) {
+    const { healed, essenceGained } = applyHeal(this.hero, amount, allowOverheal);
     if (showFloat && healed > 0) {
       this.spawnFloatingText(184, 142, `+${healed} HP`, '#80ed99');
     }
 
-    if (overheal > 0) {
-      const gained = Math.max(
-        1,
-        Math.round(overheal * this.hero.overhealBonus * this.hero.essenceMult)
-      );
-      this.runEssence += gained;
+    if (essenceGained > 0) {
+      this.runEssence += essenceGained;
       playSfx(this, 'sfx_essence', 0.35);
-      this.spawnFloatingText(184, 126, `+${gained} Essence`, '#f4a261');
+      this.spawnFloatingText(184, 126, `+${essenceGained} Essence`, '#f4a261');
     }
   }
 
@@ -479,7 +455,7 @@ export class BattleScene extends Phaser.Scene {
         this.spawnCurrentEnemy();
       } else {
         this.paused = true;
-        this.healHero(Math.round(this.hero.maxHp * 0.2), true);
+        this.healHero(Math.round(this.hero.maxHp * 0.2), true, false);
         this.refreshUI();
         this.spawnFloatingText(320, 110, `WAVE ${this.wave} CLEARED!`, '#ffbe0b');
         this.time.delayedCall(650, () => this.openPostWaveFlow());
@@ -615,7 +591,7 @@ export class BattleScene extends Phaser.Scene {
     this.hero.xpNeeded = 30 + (this.hero.level - 1) * 20;
     this.hero.maxHp += 20;
     this.hero.atk += 1;
-    this.healHero(Math.round(this.hero.maxHp * 0.1), false);
+    this.healHero(Math.round(this.hero.maxHp * 0.1), false, false);
     playSfx(this, 'sfx_level_up', 0.45);
     this.spawnFloatingText(184, 112, `LEVEL UP! Lv ${this.hero.level}`, '#c77dff');
   }
@@ -748,8 +724,9 @@ export class BattleScene extends Phaser.Scene {
     this.enemyCountText.setText(`Enemy ${this.enemyIndex + 1} / ${this.waveEnemies.length}`);
     this.essenceText.setText(`Essence: +${this.runEssence}`);
 
+    const totalShield = this.hero.shield + (this.hero.tempShield || 0);
     const shieldParts = [];
-    if (this.hero.shield > 0) shieldParts.push(`Shield: ${this.hero.shield}`);
+    if (totalShield > 0) shieldParts.push(`Shield: ${totalShield}`);
     if (this.golemBlocks > 0) shieldParts.push(`Golem: ${this.golemBlocks}`);
     this.shieldBarText.setText(shieldParts.join(' | '));
 
