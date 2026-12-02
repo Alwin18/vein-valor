@@ -1,5 +1,25 @@
 import { isSfxEnabled } from '../state/gameState.js';
 
+function getCgGame() {
+  return globalThis.CrazyGames?.SDK?.game;
+}
+
+export function cgLoadingStart() {
+  try { getCgGame()?.sdkGameLoadingStart?.(); } catch {}
+}
+
+export function cgLoadingStop() {
+  try { getCgGame()?.sdkGameLoadingStop?.(); } catch {}
+}
+
+export function cgGameplayStart() {
+  try { getCgGame()?.gameplayStart?.(); } catch {}
+}
+
+export function cgGameplayStop() {
+  try { getCgGame()?.gameplayStop?.(); } catch {}
+}
+
 /** Play a sound effect if SFX is enabled in cached settings. */
 export function playSfx(scene, key, volume = 0.45) {
   if (!isSfxEnabled() || !scene.sound) return;

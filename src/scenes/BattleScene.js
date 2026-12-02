@@ -17,7 +17,13 @@ import {
   createPauseMenuModal,
   createRunSummaryModal,
 } from '../ui/battleModals.js';
-import { createButton, drawDungeonBackdrop, playSfx } from '../ui/helpers.js';
+import {
+  cgGameplayStart,
+  cgGameplayStop,
+  createButton,
+  drawDungeonBackdrop,
+  playSfx,
+} from '../ui/helpers.js';
 
 export class BattleScene extends Phaser.Scene {
   constructor() {
@@ -40,6 +46,7 @@ export class BattleScene extends Phaser.Scene {
     this.modalContainer = null;
     this.pactsModalContainer = null;
     this.pauseMenuContainer = null;
+    this.onboardingTip = null;
     this.lastControlStateKey = '';
 
     this.heroAtkTimer = 0;
@@ -53,6 +60,7 @@ export class BattleScene extends Phaser.Scene {
     this.createArenaSprites();
     this.createControls();
     this.spawnWave();
+    cgGameplayStart();
 
     this.input.keyboard.addCapture('TAB');
     this.input.keyboard.on('keydown-SPACE', () => this.triggerBloodSurge());
@@ -194,6 +202,25 @@ export class BattleScene extends Phaser.Scene {
     if (this.hero.waveShield > 0) {
       this.hero.shield += this.hero.waveShield;
       this.spawnFloatingText(184, 140, `+${this.hero.waveShield} AEGIS`, '#4cc9f0');
+    }
+    if (this.wave === 1 && !this.shownOnboardingTip) {
+      this.shownOnboardingTip = true;
+      this.onboardingTip = this.add
+        .text(320, 68, 'Auto-battle active! Tap SURGE [Space] to spend HP for 3x damage.', {
+          fontFamily: 'monospace',
+          fontSize: '9px',
+          color: '#ffbe0b',
+          backgroundColor: '#1a0d13',
+          padding: { x: 6, y: 3 },
+        })
+        .setOrigin(0.5)
+        .setDepth(25);
+      this.time.delayedCall(6000, () => {
+        if (this.onboardingTip) {
+          this.onboardingTip.destroy();
+          this.onboardingTip = null;
+        }
+      });
     }
     this.spawnCurrentEnemy();
   }
@@ -365,6 +392,10 @@ export class BattleScene extends Phaser.Scene {
 
   triggerBloodSurge() {
     if (this.paused || this.gameOver || !this.enemy || this.enemy.hp <= 0) return;
+    if (this.onboardingTip) {
+      this.onboardingTip.destroy();
+      this.onboardingTip = null;
+    }
     const cost = Math.max(10, Math.round(this.hero.hp * 0.1));
     if (this.hero.hp <= cost) return;
 
@@ -464,6 +495,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   openPostWaveFlow() {
+    cgGameplayStop();
     const triggerGambler = this.wave >= 2 && this.wave % 5 !== 0 && Math.random() < 0.35;
     if (triggerGambler) {
       this.modalContainer = createGamblerModal(this, {
@@ -632,6 +664,7 @@ export class BattleScene extends Phaser.Scene {
     this.wave += 1;
     this.paused = false;
     this.spawnWave();
+    cgGameplayStart();
   }
 
   toggleActivePactsModal() {
@@ -642,6 +675,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     this.paused = true;
+    cgGameplayStop();
     this.refreshControls();
     this.pactsModalContainer = createActivePactsModal(this, {
       pactCounts: this.pactCounts,
@@ -655,6 +689,7 @@ export class BattleScene extends Phaser.Scene {
       this.pactsModalContainer = null;
     }
     this.paused = false;
+    cgGameplayStart();
     this.refreshControls();
   }
 
@@ -670,6 +705,7 @@ export class BattleScene extends Phaser.Scene {
     }
 
     this.paused = true;
+    cgGameplayStop();
     this.refreshControls();
     this.pauseMenuContainer = createPauseMenuModal(this, {
       onResume: () => this.closePauseMenu(),
@@ -687,12 +723,14 @@ export class BattleScene extends Phaser.Scene {
       this.pauseMenuContainer = null;
     }
     this.paused = false;
+    cgGameplayStart();
     this.refreshControls();
   }
 
   onHeroDeath(voluntary = false) {
     this.gameOver = true;
     this.paused = true;
+    cgGameplayStop();
     this.refreshControls();
 
     this.save.crimsonEssence += this.runEssence;

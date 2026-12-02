@@ -1,4 +1,5 @@
 import * as Phaser from 'phaser';
+import { cgLoadingStart, cgLoadingStop } from '../ui/helpers.js';
 
 const SPRITE_FRAMES = {
   knight: 'knight_m_idle_anim_f',
@@ -36,7 +37,8 @@ export class BootScene extends Phaser.Scene {
   }
 
   preload() {
-    const base = '/assets/sprites/dungeon/frames';
+    cgLoadingStart();
+    const base = 'assets/sprites/dungeon/frames';
 
     for (const [key, prefix] of Object.entries(SPRITE_FRAMES)) {
       for (let i = 0; i < 4; i++) {
@@ -52,7 +54,7 @@ export class BootScene extends Phaser.Scene {
     this.load.image('skull', `${base}/skull.png`);
 
     for (const sfx of SFX_KEYS) {
-      this.load.audio(sfx, `/assets/sfx/${sfx}.wav`);
+      this.load.audio(sfx, `assets/sfx/${sfx}.wav`);
     }
   }
 
@@ -66,6 +68,7 @@ export class BootScene extends Phaser.Scene {
       });
     }
 
+    cgLoadingStop();
     this.scene.start('TitleScene');
   }
 }

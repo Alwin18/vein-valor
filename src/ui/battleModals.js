@@ -221,13 +221,13 @@ export function createPauseMenuModal(scene, { onResume, onFinish, onQuit }) {
       .setOrigin(0.5)
   );
 
-  const resumeBtn = createButton(scene, 320, 154, 170, 28, 'LANJUTKAN', onResume, {
+  const resumeBtn = createButton(scene, 320, 154, 170, 28, 'RESUME', onResume, {
     bgColor: 0x6b1424,
     hoverColor: 0x911d32,
     borderColor: 0xff4d6d,
     fontSize: '11px',
   });
-  const finishBtn = createButton(scene, 320, 192, 170, 28, 'SELESAI', onFinish, {
+  const finishBtn = createButton(scene, 320, 192, 170, 28, 'END RUN', onFinish, {
     fontSize: '11px',
   });
   const quitBtn = createButton(scene, 320, 230, 170, 28, 'QUIT', onQuit, {
