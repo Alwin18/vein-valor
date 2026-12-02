@@ -1,7 +1,11 @@
 import * as Phaser from 'phaser';
 import { getWaveEnemies } from '../data/enemies.js';
-import { drawRandomPacts, getPactCost } from '../data/pacts.js';
 import { createRunHero, loadSave, writeSave } from '../state/gameState.js';
+import {
+  createBloodPactModal,
+  createPauseMenuModal,
+  createRunSummaryModal,
+} from '../ui/battleModals.js';
 import { createButton, drawDungeonBackdrop, playSfx } from '../ui/helpers.js';
 
 export class BattleScene extends Phaser.Scene {
@@ -16,9 +20,10 @@ export class BattleScene extends Phaser.Scene {
     this.wave = 1;
     this.kills = 0;
     this.runEssence = 0;
-    this.activePacts = [];
+    this.pactCounts = new Map();
     this.paused = false;
     this.gameOver = false;
+    this.lastControlStateKey = '';
 
     this.heroAtkTimer = 0;
     this.enemyAtkTimer = 0;
@@ -36,13 +41,11 @@ export class BattleScene extends Phaser.Scene {
   }
 
   createHUD() {
-    // Low-HP red vignette border
     this.vignette = this.add
       .rectangle(320, 180, 636, 356)
       .setStrokeStyle(6, 0xe63946, 0)
       .setDepth(20);
 
-    // Top Left: Hero HP & XP
     this.add.image(18, 16, 'heart_full').setScale(1.4);
     this.hpBarBg = this.add.rectangle(116, 16, 170, 14, 0x261016).setStrokeStyle(1, 0x6b2030);
     this.hpBarFill = this.add.rectangle(32, 16, 168, 12, 0xe63946).setOrigin(0, 0.5);
@@ -56,7 +59,6 @@ export class BattleScene extends Phaser.Scene {
       .text(208, 34, '', { fontFamily: 'monospace', fontSize: '9px', color: '#d0bfff' })
       .setOrigin(0, 0.5);
 
-    // Top Center: Wave
     this.waveText = this.add
       .text(350, 20, '', {
         fontFamily: 'monospace',
@@ -70,7 +72,6 @@ export class BattleScene extends Phaser.Scene {
       .text(350, 36, '', { fontFamily: 'monospace', fontSize: '9px', color: '#c9a9b0' })
       .setOrigin(0.5);
 
-    // Top Right: Run Crimson Essence
     this.add.image(492, 24, 'essence_icon').setScale(1.8).setTint(0xff4d6d);
     this.essenceText = this.add
       .text(506, 24, '', { fontFamily: 'monospace', fontSize: '11px', color: '#f4a261' })
@@ -78,7 +79,6 @@ export class BattleScene extends Phaser.Scene {
   }
 
   createArenaSprites() {
-    // Hero
     this.heroSprite = this.add.sprite(170, 188, 'knight_0').setScale(3).play('knight_idle');
     this.add
       .text(170, 134, 'Kaelen (You)', { fontFamily: 'monospace', fontSize: '10px', color: '#f5e6e8' })
@@ -102,7 +102,6 @@ export class BattleScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setVisible(false);
 
-    // Enemy
     this.enemySprite = this.add.sprite(465, 188, 'muddy_0').setFlipX(true);
     this.enemyNameText = this.add
       .text(465, 122, '', { fontFamily: 'monospace', fontSize: '11px', fontStyle: 'bold', color: '#ffb3c1' })
@@ -143,7 +142,7 @@ export class BattleScene extends Phaser.Scene {
         fontFamily: 'monospace',
         fontSize: '9px',
         color: '#c9a9b0',
-        wordWrap: { width: 220 },
+        wordWrap: { width: 224 },
       })
       .setOrigin(0, 0.5);
   }
@@ -165,6 +164,7 @@ export class BattleScene extends Phaser.Scene {
       .setTint(this.enemy.tint)
       .play(`${this.enemy.spriteKey}_idle`);
     this.refreshUI();
+    this.tryFleshBurst();
   }
 
   getEffectiveAtk() {
@@ -186,13 +186,15 @@ export class BattleScene extends Phaser.Scene {
 
     if (this.shieldTimer > 0) {
       this.shieldTimer = Math.max(0, this.shieldTimer - delta);
-      if (this.shieldTimer === 0) this.hero.shield = 0;
+      if (this.shieldTimer === 0) {
+        this.hero.shield = 0;
+        this.refreshUI();
+      }
     }
     if (this.shieldCd > 0) {
       this.shieldCd = Math.max(0, this.shieldCd - delta);
     }
 
-    // Hero auto-attack
     const heroInterval = 1000 / this.getEffectiveAtkSpd();
     this.heroAtkTimer += delta;
     if (this.heroAtkTimer >= heroInterval) {
@@ -200,16 +202,20 @@ export class BattleScene extends Phaser.Scene {
       this.heroAttack(1);
     }
 
-    if (!this.enemy || this.enemy.hp <= 0) return;
-
-    // Boss Enrage (< 40% HP)
-    let enemySpd = this.enemy.atkSpd;
-    if (this.enemy.isBoss && this.enemy.hp / this.enemy.maxHp < 0.4) {
-      this.enemy.enraged = true;
-      enemySpd = 1.0;
+    if (!this.enemy || this.enemy.hp <= 0) {
+      this.refreshControls();
+      return;
     }
 
-    // Enemy auto-attack
+    let enemySpd = this.enemy.atkSpd;
+    if (this.enemy.isBoss && this.enemy.hp / this.enemy.maxHp < 0.4) {
+      if (!this.enemy.enraged) {
+        this.enemy.enraged = true;
+        this.refreshUI();
+      }
+      enemySpd = this.enemy.atkSpd * 1.4;
+    }
+
     const enemyInterval = 1000 / enemySpd;
     this.enemyAtkTimer += delta;
     if (this.enemyAtkTimer >= enemyInterval) {
@@ -287,7 +293,7 @@ export class BattleScene extends Phaser.Scene {
   }
 
   triggerBloodSurge() {
-    if (this.paused || this.gameOver || !this.enemy) return;
+    if (this.paused || this.gameOver || !this.enemy || this.enemy.hp <= 0) return;
     const cost = Math.max(10, Math.round(this.hero.hp * 0.1));
     if (this.hero.hp <= cost) return;
 
@@ -320,16 +326,21 @@ export class BattleScene extends Phaser.Scene {
 
     this.spawnFloatingText(170, 175, `-${amount} HP`, '#e63946');
 
-    if (this.hero.piggyBank && this.enemy && this.enemy.hp > 0) {
+    if (this.hero.piggyBank) {
       this.hero.sacrificedPool += Math.round(amount * 0.2);
-      if (this.hero.sacrificedPool >= 25) {
-        const burst = this.hero.sacrificedPool * 2;
-        this.hero.sacrificedPool = 0;
-        this.spawnFloatingText(320, 130, `FLESH BURST ${burst}!`, '#ff9f1c');
-        this.damageEnemy(burst, '#ff9f1c', `${burst}!`);
-      }
+      this.tryFleshBurst();
     }
     this.refreshUI();
+  }
+
+  tryFleshBurst() {
+    if (!this.hero.piggyBank || this.hero.sacrificedPool < 25) return;
+    if (!this.enemy || this.enemy.hp <= 0) return;
+
+    const burst = this.hero.sacrificedPool * 2;
+    this.hero.sacrificedPool = 0;
+    this.spawnFloatingText(320, 130, `FLESH BURST ${burst}!`, '#ff9f1c');
+    this.damageEnemy(burst, '#ff9f1c', `${burst}!`);
   }
 
   healHero(amount, showFloat = true) {
@@ -372,6 +383,7 @@ export class BattleScene extends Phaser.Scene {
         this.spawnCurrentEnemy();
       } else {
         this.paused = true;
+        this.refreshControls();
         this.spawnFloatingText(320, 110, `WAVE ${this.wave} CLEARED!`, '#ffbe0b');
         this.time.delayedCall(650, () => this.openBloodPactModal());
       }
@@ -384,7 +396,6 @@ export class BattleScene extends Phaser.Scene {
     const arcColor = isHeavy ? 0xff4d6d : 0xffffff;
     const radius = isHeavy ? 46 : 36;
 
-    // Curved slash arc centered on the sword hilt, tracing the blade tip (-135° to -15°)
     const arc = this.add.graphics({ x: hiltX, y: hiltY }).setDepth(25);
     arc.lineStyle(isHeavy ? 6 : 4, arcColor, 0.9);
     arc.beginPath();
@@ -401,7 +412,6 @@ export class BattleScene extends Phaser.Scene {
       onComplete: () => arc.destroy(),
     });
 
-    // Sword pivots from the exact same hilt and sweeps across the arc (-45° to +75°)
     const sword = this.add
       .image(hiltX, hiltY, isHeavy ? 'sword_surge' : 'sword_normal')
       .setOrigin(0.5, 0.9)
@@ -435,7 +445,6 @@ export class BattleScene extends Phaser.Scene {
       onComplete,
     });
 
-    // Pixel blood burst particles
     for (let i = 0; i < 10; i++) {
       const p = this.add
         .rectangle(x, y, 4, 4, i % 2 === 0 ? 0xe63946 : 0xff758f)
@@ -478,117 +487,17 @@ export class BattleScene extends Phaser.Scene {
 
   openBloodPactModal() {
     this.paused = true;
-    this.modalContainer = this.add.container(0, 0).setDepth(50);
-
-    const backdrop = this.add.rectangle(320, 180, 640, 360, 0x090407, 0.86).setInteractive();
-    const panel = this.add.rectangle(320, 180, 560, 270, 0x1a0d13).setStrokeStyle(2, 0x9e2a3b);
-
-    const vael = this.add.sprite(84, 86, 'vael_0').setScale(2.2).play('vael_idle');
-    const title = this.add.text(118, 70, `WAVE ${this.wave} CLEARED — VAEL, THE BLOOD BROKER`, {
-      fontFamily: 'monospace',
-      fontSize: '12px',
-      fontStyle: 'bold',
-      color: '#e63946',
+    this.refreshControls();
+    this.modalContainer = createBloodPactModal(this, {
+      wave: this.wave,
+      hero: this.hero,
+      onSpendHp: (amount, field) => this.spendHp(amount, field),
+      onAcceptPact: (pact) => {
+        pact.apply(this.hero);
+        this.pactCounts.set(pact.name, (this.pactCounts.get(pact.name) || 0) + 1);
+      },
+      onClose: () => this.closeModalAndNextWave(),
     });
-    const quote = this.add.text(118, 88, '"Choose a Blood Pact... if your veins can afford it."', {
-      fontFamily: 'monospace',
-      fontSize: '9px',
-      color: '#c9a9b0',
-    });
-
-    this.modalContainer.add([backdrop, panel, vael, title, quote]);
-    this.pactCardContainer = this.add.container(0, 0);
-    this.modalContainer.add(this.pactCardContainer);
-
-    const renderCards = () => {
-      this.pactCardContainer.removeAll(true);
-      const choices = drawRandomPacts(3);
-
-      choices.forEach((pact, i) => {
-        const cx = 148 + i * 172;
-        const cy = 182;
-        const costInfo = getPactCost(pact, this.hero);
-
-        const cardBg = this.add.rectangle(cx, cy, 156, 128, 0x26121a).setStrokeStyle(1, 0x7a2232);
-        const nameTxt = this.add
-          .text(cx, cy - 44, pact.name, {
-            fontFamily: 'monospace',
-            fontSize: '11px',
-            fontStyle: 'bold',
-            color: '#f5e6e8',
-            align: 'center',
-          })
-          .setOrigin(0.5);
-        const effTxt = this.add
-          .text(cx, cy - 14, pact.effectText, {
-            fontFamily: 'monospace',
-            fontSize: '9px',
-            color: '#95d5b2',
-            align: 'center',
-            wordWrap: { width: 140 },
-          })
-          .setOrigin(0.5);
-        const costTxt = this.add
-          .text(cx, cy + 16, `${pact.costLabel} (-${costInfo.amount})`, {
-            fontFamily: 'monospace',
-            fontSize: '9px',
-            fontStyle: 'bold',
-            color: '#ff4d6d',
-            align: 'center',
-          })
-          .setOrigin(0.5);
-
-        const buyBtn = createButton(
-          this,
-          cx,
-          cy + 44,
-          120,
-          24,
-          costInfo.canAfford ? 'ACCEPT PACT' : 'TOO WEAK',
-          () => {
-            this.spendHp(costInfo.amount, costInfo.field);
-            pact.apply(this.hero);
-            this.activePacts.push(pact.name);
-            playSfx(this, 'sfx_pact_buy', 0.45);
-            this.closeModalAndNextWave();
-          },
-          { enabled: costInfo.canAfford, fontSize: '9px', sfx: 'sfx_pact_buy' }
-        );
-
-        this.pactCardContainer.add([cardBg, nameTxt, effTxt, costTxt, buyBtn.container]);
-      });
-
-      const rerollCost = Math.max(1, Math.round(this.hero.hp * 0.15));
-      const canReroll = this.hero.hp - rerollCost >= 1;
-      const rerollBtn = createButton(
-        this,
-        240,
-        282,
-        150,
-        26,
-        `REROLL (-${rerollCost} HP)`,
-        () => {
-          this.spendHp(rerollCost, 'hp');
-          renderCards();
-        },
-        { enabled: canReroll, fontSize: '10px' }
-      );
-
-      const skipBtn = createButton(
-        this,
-        408,
-        282,
-        130,
-        26,
-        'SKIP (FREE)',
-        () => this.closeModalAndNextWave(),
-        { fontSize: '10px' }
-      );
-
-      this.pactCardContainer.add([rerollBtn.container, skipBtn.container]);
-    };
-
-    renderCards();
   }
 
   closeModalAndNextWave() {
@@ -603,7 +512,6 @@ export class BattleScene extends Phaser.Scene {
 
   togglePauseMenu() {
     if (this.gameOver || this.modalContainer) return;
-
     if (this.pauseMenuContainer) {
       this.closePauseMenu();
       return;
@@ -611,60 +519,14 @@ export class BattleScene extends Phaser.Scene {
 
     this.paused = true;
     this.refreshControls();
-
-    const menu = this.add.container(0, 0).setDepth(55);
-    menu.add(this.add.rectangle(320, 180, 640, 360, 0x090407, 0.82).setInteractive());
-    menu.add(this.add.rectangle(320, 180, 260, 196, 0x1a0d13).setStrokeStyle(2, 0x9e2a3b));
-
-    menu.add(
-      this.add
-        .text(320, 112, 'PAUSED', {
-          fontFamily: 'monospace',
-          fontSize: '18px',
-          fontStyle: 'bold',
-          color: '#e63946',
-        })
-        .setOrigin(0.5)
-    );
-
-    const resumeBtn = createButton(
-      this,
-      320,
-      154,
-      170,
-      28,
-      'LANJUTKAN',
-      () => this.closePauseMenu(),
-      { bgColor: 0x6b1424, hoverColor: 0x911d32, borderColor: 0xff4d6d, fontSize: '11px' }
-    );
-
-    const finishBtn = createButton(
-      this,
-      320,
-      192,
-      170,
-      28,
-      'SELESAI',
-      () => {
+    this.pauseMenuContainer = createPauseMenuModal(this, {
+      onResume: () => this.closePauseMenu(),
+      onFinish: () => {
         this.closePauseMenu();
         this.onHeroDeath(true);
       },
-      { fontSize: '11px' }
-    );
-
-    const quitBtn = createButton(
-      this,
-      320,
-      230,
-      170,
-      28,
-      'QUIT',
-      () => this.scene.start('TitleScene'),
-      { bgColor: 0x261216, hoverColor: 0x4a1a22, borderColor: 0x6e2b36, fontSize: '11px' }
-    );
-
-    menu.add([resumeBtn.container, finishBtn.container, quitBtn.container]);
-    this.pauseMenuContainer = menu;
+      onQuit: () => this.scene.start('TitleScene'),
+    });
   }
 
   closePauseMenu() {
@@ -679,6 +541,7 @@ export class BattleScene extends Phaser.Scene {
   onHeroDeath(voluntary = false) {
     this.gameOver = true;
     this.paused = true;
+    this.refreshControls();
 
     this.save.crimsonEssence += this.runEssence;
     if (this.wave > this.save.bestWave) {
@@ -686,60 +549,24 @@ export class BattleScene extends Phaser.Scene {
     }
     writeSave(this.save);
 
-    const overlay = this.add.container(0, 0).setDepth(60);
-    overlay.add(this.add.rectangle(320, 180, 640, 360, 0x090407, 0.88).setInteractive());
-    overlay.add(this.add.rectangle(320, 180, 380, 210, 0x1a0d13).setStrokeStyle(2, 0xe63946));
+    createRunSummaryModal(this, {
+      voluntary,
+      wave: this.wave,
+      kills: this.kills,
+      runEssence: this.runEssence,
+      onAltar: () => this.scene.start('CampScene'),
+      onRetry: () => this.scene.restart(),
+    });
+  }
 
-    overlay.add(
-      this.add
-        .text(320, 108, voluntary ? 'RUN ENDED' : 'YOUR VEINS RAN DRY', {
-          fontFamily: 'monospace',
-          fontSize: '18px',
-          fontStyle: 'bold',
-          color: '#e63946',
-        })
-        .setOrigin(0.5)
+  formatPactSummary() {
+    if (this.pactCounts.size === 0) return 'Pacts: None';
+    const entries = [...this.pactCounts.entries()].map(([name, count]) =>
+      count > 1 ? `${name} x${count}` : name
     );
-
-    overlay.add(
-      this.add
-        .text(
-          320,
-          164,
-          `Wave Reached: ${this.wave}\nEnemies Slain: ${this.kills}\nCrimson Essence Gained: +${this.runEssence}`,
-          {
-            fontFamily: 'monospace',
-            fontSize: '11px',
-            color: '#f5e6e8',
-            align: 'center',
-            lineSpacing: 6,
-          }
-        )
-        .setOrigin(0.5)
-    );
-
-    const campBtn = createButton(
-      this,
-      235,
-      244,
-      145,
-      30,
-      'RETURN TO ALTAR',
-      () => this.scene.start('CampScene'),
-      { bgColor: 0x6b1424, hoverColor: 0x911d32, borderColor: 0xff4d6d, fontSize: '10px' }
-    );
-    const retryBtn = createButton(
-      this,
-      405,
-      244,
-      145,
-      30,
-      'QUICK RETRY',
-      () => this.scene.restart(),
-      { fontSize: '10px' }
-    );
-
-    overlay.add([campBtn.container, retryBtn.container]);
+    const shown = entries.slice(0, 3);
+    const extra = entries.length - shown.length;
+    return `Pacts: ${shown.join(', ')}${extra > 0 ? ` +${extra} more` : ''}`;
   }
 
   refreshUI() {
@@ -770,18 +597,22 @@ export class BattleScene extends Phaser.Scene {
       this.enemyHpText.setText(`${this.enemy.hp} / ${this.enemy.maxHp}`);
     }
 
-    const pactLabel = this.activePacts.length > 0 ? this.activePacts.join(', ') : 'None';
-    this.pactSummaryText.setText(`Pacts: ${pactLabel}`);
+    this.pactSummaryText.setText(this.formatPactSummary());
     this.refreshControls();
   }
 
   refreshControls() {
+    const enemyAlive = Boolean(this.enemy && this.enemy.hp > 0);
+    const cdSec = Math.ceil(this.shieldCd / 1000);
+    const key = `${this.paused}|${enemyAlive}|${this.hero.hp}|${this.hero.maxHp}|${cdSec}`;
+    if (key === this.lastControlStateKey) return;
+    this.lastControlStateKey = key;
+
     const surgeCost = Math.max(10, Math.round(this.hero.hp * 0.1));
     this.surgeBtn.txt.setText(`SURGE (-${surgeCost} HP) [Space]`);
-    this.surgeBtn.setEnabled(!this.paused && this.hero.hp > surgeCost);
+    this.surgeBtn.setEnabled(!this.paused && enemyAlive && this.hero.hp > surgeCost);
 
     const shieldCost = Math.round(this.hero.maxHp * 0.15);
-    const cdSec = Math.ceil(this.shieldCd / 1000);
     this.shieldBtn.txt.setText(
       this.shieldCd > 0 ? `SHIELD (${cdSec}s)` : `SHIELD (-${shieldCost} HP) [E]`
     );

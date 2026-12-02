@@ -1,9 +1,8 @@
-import { loadSave } from '../state/gameState.js';
+import { isSfxEnabled } from '../state/gameState.js';
 
-/** Play a sound effect if SFX is enabled in save settings. */
+/** Play a sound effect if SFX is enabled in cached settings. */
 export function playSfx(scene, key, volume = 0.45) {
-  const save = loadSave();
-  if (!save.sfxEnabled || !scene.sound) return;
+  if (!isSfxEnabled() || !scene.sound) return;
   if (scene.cache.audio.exists(key)) {
     scene.sound.play(key, { volume });
   }

@@ -74,6 +74,67 @@ export const ENEMY_TYPES = {
     leech: 0,
     isBoss: true,
   },
+  // Fase 2 (Waves 6-10)
+  frost_ghoul: {
+    id: 'frost_ghoul',
+    name: 'Frost Ghoul',
+    spriteKey: 'ice_zombie',
+    tint: 0x90e0ef,
+    scale: 2.5,
+    maxHp: 210,
+    atk: 30,
+    atkSpd: 0.9,
+    xp: 45,
+    bloodDrop: 24,
+    essenceDrop: 6,
+    leech: 0,
+    isBoss: false,
+  },
+  masked_marauder: {
+    id: 'masked_marauder',
+    name: 'Masked Marauder',
+    spriteKey: 'masked_orc',
+    tint: 0xffffff,
+    scale: 2.6,
+    maxHp: 260,
+    atk: 34,
+    atkSpd: 1.25,
+    xp: 55,
+    bloodDrop: 28,
+    essenceDrop: 8,
+    leech: 0,
+    isBoss: false,
+  },
+  pumpkin_butcher: {
+    id: 'pumpkin_butcher',
+    name: 'Pumpkin Butcher',
+    spriteKey: 'pumpkin',
+    tint: 0xff9f1c,
+    scale: 2.6,
+    maxHp: 340,
+    atk: 48,
+    atkSpd: 0.7,
+    xp: 70,
+    bloodDrop: 36,
+    essenceDrop: 10,
+    leech: 5,
+    isBoss: false,
+  },
+  blood_ogre: {
+    id: 'blood_ogre',
+    name: 'Malakor, Blood Ogre',
+    spriteKey: 'ogre',
+    tint: 0xff4d6d,
+    scale: 2.6,
+    maxHp: 1350,
+    atk: 74,
+    atkSpd: 0.65,
+    xp: 250,
+    bloodDrop: 0,
+    essenceDrop: 150,
+    leech: 6,
+    isBoss: true,
+  },
 };
 
 const BASE_WAVES = [
@@ -82,14 +143,19 @@ const BASE_WAVES = [
   ['bone_stalker', 'bone_stalker', 'leech_bat', 'leech_bat'],
   ['leech_bat', 'leech_bat', 'iron_executioner', 'iron_executioner'],
   ['crimson_warden'],
+  ['frost_ghoul', 'frost_ghoul', 'leech_bat', 'frost_ghoul'],
+  ['frost_ghoul', 'masked_marauder', 'masked_marauder', 'iron_executioner'],
+  ['masked_marauder', 'masked_marauder', 'pumpkin_butcher', 'pumpkin_butcher'],
+  ['iron_executioner', 'pumpkin_butcher', 'pumpkin_butcher', 'masked_marauder'],
+  ['blood_ogre'],
 ];
 
-/** Build enemy list for any wave (1-based), scaling every 5-wave cycle. */
+/** Build enemy list for any wave (1-based), scaling every 10-wave cycle. */
 export function getWaveEnemies(wave) {
-  const idx = (wave - 1) % 5;
-  const cycle = Math.floor((wave - 1) / 5);
-  const hpMult = Math.pow(1.25, cycle);
-  const atkMult = Math.pow(1.15, cycle);
+  const idx = (wave - 1) % BASE_WAVES.length;
+  const cycle = Math.floor((wave - 1) / BASE_WAVES.length);
+  const hpMult = Math.pow(1.3, cycle);
+  const atkMult = Math.pow(1.18, cycle);
 
   return BASE_WAVES[idx].map((id) => {
     const base = ENEMY_TYPES[id];

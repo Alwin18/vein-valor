@@ -42,11 +42,9 @@ export class TitleScene extends Phaser.Scene {
       fontSize: '13px',
     });
 
-    const hasProgress = save.crimsonEssence > 0 || save.bestWave > 0;
     createButton(this, 320, 266, 170, 28, 'ALTAR / CAMP', () => {
       this.scene.start('CampScene');
     }, {
-      enabled: hasProgress || true,
       fontSize: '11px',
     });
 
@@ -66,7 +64,19 @@ export class TitleScene extends Phaser.Scene {
       { fontSize: '10px' }
     );
 
-    createButton(this, 550, 330, 110, 24, 'RESET SAVE', () => {
+    let confirmReset = false;
+    let resetTimer = null;
+    const resetBtn = createButton(this, 550, 330, 124, 24, 'RESET SAVE', () => {
+      if (!confirmReset) {
+        confirmReset = true;
+        resetBtn.txt.setText('CONFIRM RESET?');
+        resetTimer = this.time.delayedCall(3000, () => {
+          confirmReset = false;
+          if (resetBtn.txt.scene) resetBtn.txt.setText('RESET SAVE');
+        });
+        return;
+      }
+      if (resetTimer) resetTimer.remove();
       save = resetSave();
       this.scene.restart();
     }, {

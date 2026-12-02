@@ -8,13 +8,6 @@ import {
 } from '../state/gameState.js';
 import { createButton, drawDungeonBackdrop, playSfx } from '../ui/helpers.js';
 
-const BONUS_META = {
-  deepenedVeins: { step: 40, unit: 'HP' },
-  sharpenedFang: { step: 2, unit: 'ATK' },
-  pureBlood: { step: 10, unit: '%' },
-  startingSurge: { step: 1, unit: 'LS' },
-};
-
 export class CampScene extends Phaser.Scene {
   constructor() {
     super('CampScene');
@@ -159,10 +152,9 @@ export class CampScene extends Phaser.Scene {
     for (const card of this.upgradeCards) {
       const lv = this.save.altar[card.upg.key];
       const cost = getAltarCost(card.upg, lv);
-      const meta = BONUS_META[card.upg.key];
-      const total = lv * meta.step;
+      const total = lv * card.upg.step;
       card.titleTxt.setText(`${card.upg.name} (Lv ${lv})`);
-      card.descTxt.setText(`${card.upg.desc}\nTotal Bonus: +${total} ${meta.unit}`);
+      card.descTxt.setText(`${card.upg.desc}\nTotal Bonus: +${total} ${card.upg.unit}`);
       card.btn.txt.setText(`Buy (${cost} Ess)`);
       card.btn.setEnabled(this.save.crimsonEssence >= cost);
     }

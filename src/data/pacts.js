@@ -1,3 +1,5 @@
+import { HELPER_NPCS } from './helpersNpc.js';
+
 export const BLOOD_PACTS = [
   {
     id: 'frenzy_vein',
@@ -77,9 +79,40 @@ export const BLOOD_PACTS = [
       hero.piggyBank = true;
     },
   },
+  // Fase 2 Consumable Items
+  {
+    id: 'iron_flask',
+    name: 'Iron Flask',
+    category: 'consumable',
+    effectText: '+1 Flask [Q]: Spend 30% HP → 2x Shield',
+    costType: 'currentHpPct',
+    costPct: 0.10,
+    costLabel: '-10% Current HP',
+    apply(hero) {
+      hero.flaskCharges = (hero.flaskCharges || 0) + 1;
+    },
+  },
+  {
+    id: 'cursed_contract',
+    name: 'Cursed Contract',
+    category: 'consumable',
+    effectText: 'Instant +1 Level (+20 Max HP, +1 ATK)',
+    costType: 'maxHpPct',
+    costPct: 0.20,
+    costLabel: '-20% Max HP',
+    apply(hero, scene) {
+      if (scene && scene.grantLevelUp) {
+        scene.grantLevelUp();
+      } else {
+        hero.level += 1;
+        hero.maxHp += 20;
+        hero.atk += 1;
+      }
+    },
+  },
 ];
 
-/** Compute exact HP cost for a pact and whether hero can safely survive it. */
+/** Compute exact HP cost for a pact/helper and whether hero can safely survive it. */
 export function getPactCost(pact, hero) {
   if (pact.costType === 'maxHpPct') {
     const amount = Math.max(1, Math.round(hero.maxHp * pact.costPct));
@@ -91,9 +124,10 @@ export function getPactCost(pact, hero) {
   return { amount, canAfford, field: 'hp' };
 }
 
-/** Pick n unique random pacts. */
-export function drawRandomPacts(count = 3) {
-  const pool = [...BLOOD_PACTS];
+/** Pick n unique random cards from Blood Pacts + unhired Helper NPCs. */
+export function drawRandomPacts(count = 3, hiredHelperIds = new Set()) {
+  const availableHelpers = HELPER_NPCS.filter((h) => !hiredHelperIds.has(h.id));
+  const pool = [...BLOOD_PACTS, ...availableHelpers];
   for (let i = pool.length - 1; i > 0; i--) {
     const j = Math.floor(Math.random() * (i + 1));
     [pool[i], pool[j]] = [pool[j], pool[i]];

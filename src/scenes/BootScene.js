@@ -9,6 +9,15 @@ const SPRITE_FRAMES = {
   boss: 'big_demon_idle_anim_f',
   morana: 'wizzard_f_idle_anim_f',
   vael: 'necromancer_anim_f',
+  // Fase 2 sprites
+  chort: 'chort_idle_anim_f',
+  angel: 'angel_idle_anim_f',
+  golem: 'big_zombie_idle_anim_f',
+  gambler: 'doc_idle_anim_f',
+  ice_zombie: 'ice_zombie_anim_f',
+  masked_orc: 'masked_orc_idle_anim_f',
+  pumpkin: 'pumpkin_dude_idle_anim_f',
+  ogre: 'ogre_idle_anim_f',
 };
 
 const SFX_KEYS = [
@@ -37,7 +46,6 @@ export class BootScene extends Phaser.Scene {
 
     this.load.image('floor_1', `${base}/floor_1.png`);
     this.load.image('heart_full', `${base}/ui_heart_full.png`);
-    this.load.image('flask_red', `${base}/flask_big_red.png`);
     this.load.image('essence_icon', `${base}/coin_anim_f0.png`);
     this.load.image('sword_normal', `${base}/weapon_knight_sword.png`);
     this.load.image('sword_surge', `${base}/weapon_red_gem_sword.png`);
